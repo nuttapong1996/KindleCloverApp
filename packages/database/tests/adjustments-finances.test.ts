@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { bangkokDate } from "@kindle-clover/shared/dates";
+import { CatalogError } from "@kindle-clover/shared/catalog";
+import { posCatalog } from "../src/catalog/pos.ts";
+import { posInventory } from "../src/pos/inventory.ts";
+import { posAdjustments } from "../src/pos/adjustments.ts";
+import { posFinances } from "../src/pos/finances.ts";
+import { posSales } from "../src/pos/sales.ts";
+import { embeddedPrisma } from "./helpers/embedded-prisma.ts";
+import { runPosNotifications, runFarmNotifications } from "../src/notifications/worker.ts";
+
+const fails = (fn: () => Promise<unknown>, status: number) => assert.rejects(fn, error => error instanceof CatalogError && error.status === status);
+
+test("Adjustment records weighted cost, reason and idempotent movements; reports exclude linked expenses and reverse voids by date", async () => {
+  const { db, close } = await embeddedPrisma();
+  try {
+    const catalog = posCatalog(db);
+    const category = await catalog.categories.create({ name: "Fixture" });
+    const product = await catalog.products.create({ sku: "TEST", name: "Fixture", categoryId: category.id, priceThb: "15", baseUnit: "PIECE", minStock: "5" });
+    const user = await db.user.create({ data: { email: "new@example.test", displayName: "Fixture" } });
+    const inventory = posInventory(db);
+    await inventory.receive({ requestId: randomUUID(), receivedAt: new Date().toISOString(), source: "PURCHASE", items: [{ productId: product.id, baseUnit: "PIECE", quantity: "10", unitCost: "6" }] }, user.id);
+    const service = posAdjustments(db);
+    const increase = { requestId: randomUUID(), productId: product.id, baseUnit: "PIECE", kind: "INCREASE", quantity: "10", unitCost: "8", reason: "Count" };
+    await service.create(increase, user.id);
+    const waste = { ...increase, requestId: randomUUID(), kind: "WASTE", quantity: "5", unitCost: null, reason: "Damaged" };
+    const original = await service.create(waste, user.id);
+    assert.deepEqual(await service.create(waste, user.id), original);
+    await fails(() => service.create({ ...waste, reason: "Changed" }, user.id), 409);
+    await fails(() => service.create({ ...waste, requestId: randomUUID(), quantity: "20" }, user.id), 409);
+    const balance = await db.stockBalance.findUniqueOrThrow({ where: { productId: product.id } });
+    assert.deepEqual([balance.quantity.toFixed(), balance.inventoryValue.toFixed()], ["15", "105"]);
+    assert.equal((await inventory.movements()).items.find(row => row.id === original.id)?.reason, "Damaged");
+    const sales = posSales(db, () => new Date("2026-12-22T15:00Z"));
+    const channel = await sales.channels.create({ name: "Store", active: true, feeType: "PERCENT", feeRate: "10" });
+    const bill = await sales.checkout({ requestId: randomUUID(), channelId: channel.id, discount: "5", method: "CASH", tenderedAmount: "100", confirmed: true, items: [{ productId: product.id, baseUnit: "PIECE", expectedPrice: "15", quantity: "5" }] }, user.id);
+    const finance = posFinances(db, () => new Date("2026-12-24T00:00Z"));
+    const entry = { requestId: randomUUID(), direction: "EXPENSE", category: "Rent", amount: "10", onDate: "2026-12-22", note: null };
+    assert.deepEqual(await finance.create(entry, user.id), await finance.create(entry, user.id));
+    await fails(() => finance.create({ ...entry, amount: "12" }, user.id), 409);
+    await db.incomeExpense.create({ data: { direction: "EXPENSE", category: "Stock", amount: "60", onDate: new Date("2026-12-22"), sourceType: "RECEIPT", sourceId: randomUUID(), requestId: randomUUID(), createdById: user.id } });
+    const today = bangkokDate();
+    const report = await finance.report({ from: "2026-12-22", to: "2026-12-22" });
+    assert.equal(report.netSales, "70.00"); assert.equal(report.cogs, "35.000000"); assert.equal(report.fees, "7.00"); assert.equal(report.expense, "10.00");
+    assert.deepEqual(report.cashCategories, [{ name: "Rent", income: "0.00", expense: "10.00" }]);
+    const voidSales = posSales(db, () => new Date("2026-12-23T03:00Z"));
+    await voidSales.voidBill(bill.id, { requestId: randomUUID(), reason: "Refund", refundConfirmed: true }, user.id);
+    const reversal = await finance.report({ from: "2026-12-23", to: "2026-12-23" });
+    assert.equal(reversal.netSales, "-70.00"); assert.equal(reversal.cogs, "-35.000000");
+    await service.create({ ...waste, requestId: randomUUID(), quantity: "15" }, user.id);
+    let sent = 0;
+    await runPosNotifications(db, async () => { sent++; return { state: "UNKNOWN" }; });
+    await runPosNotifications(db, async () => { sent++; return { state: "SENT", messageId: "1" }; });
+    assert.equal(sent, 1);
+    assert.equal(await db.notificationOutbox.count({ where: { state: "UNKNOWN" } }), 1);
+    const farmTask = await db.farmTask.create({ data: { title: "Water", dueAt: new Date("2020-01-01") } });
+    await db.farmNotification.create({ data: { taskId: farmTask.id, dueAt: farmTask.dueAt } });
+    await runFarmNotifications(db, async () => ({ state: "SENT", messageId: "2" }));
+    assert.equal(await db.farmNotification.count({ where: { state: "SENT" } }), 1);
+    assert.equal((await finance.report({ from: today, to: today })).from, today);
+  } finally { await close(); }
+});

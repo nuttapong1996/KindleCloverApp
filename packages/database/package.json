@@ -9,6 +9,8 @@
     "./pos-catalog": "./src/catalog/pos.ts",
     "./cycles": "./src/farm/cycles.ts",
     "./inventory": "./src/pos/inventory.ts",
+    "./adjustments": "./src/pos/adjustments.ts",
+    "./finances": "./src/pos/finances.ts",
     "./farm-logs": "./src/farm/logs.ts",
     "./sales": "./src/pos/sales.ts",
     "./harvests": "./src/farm/harvests.ts",

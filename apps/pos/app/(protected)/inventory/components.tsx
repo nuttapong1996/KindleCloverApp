@@ -2,11 +2,12 @@ import Link from "next/link";
 import { formatDecimal } from "@kindle-clover/shared";
 import { pageSchema } from "@kindle-clover/validation";
 
-export function InventoryLinks({ current }: { current: "stock" | "receive" | "receipts" | "movements" }) {
+export function InventoryLinks({ current }: { current: "stock" | "receive" | "receipts" | "movements" | "adjust" }) {
   const links = [
     { key: "stock", href: "/inventory", label: "คงเหลือ" },
     { key: "receive", href: "/inventory/receive", label: "รับสินค้า" },
     { key: "receipts", href: "/inventory/receipts", label: "ใบรับสินค้า" },
+    { key: "adjust", href: "/inventory/adjust", label: "ปรับสต๊อก / ของเสีย" },
     { key: "movements", href: "/inventory/movements", label: "ประวัติสต๊อก" },
   ];
   return <nav className="heading-actions" aria-label="คลังสินค้า" style={{ marginBottom: 20 }}>

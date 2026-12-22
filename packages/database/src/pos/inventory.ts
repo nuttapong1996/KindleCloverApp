@@ -125,7 +125,7 @@ export function posInventory(db: PrismaClient, now: () => Date = () => new Date(
       ]);
       return { total, page, pageSize: PAGE_SIZE, items: movements.map(movement => ({
         id: movement.id, type: movement.type, productId: movement.productId, sku: movement.product.sku, name: movement.product.name, baseUnit: movement.product.baseUnit,
-        quantityDelta: movement.quantityDelta.toString(), valueDelta: movement.valueDelta.toString(), sourceType: movement.sourceType, sourceId: movement.sourceId,
+        quantityDelta: movement.quantityDelta.toString(), valueDelta: movement.valueDelta.toString(), sourceType: movement.sourceType, sourceId: movement.sourceId, reason: movement.reason,
         createdAt: movement.createdAt.toISOString(), createdBy: movement.createdBy.displayName,
       })) };
     },

@@ -328,6 +328,8 @@ model StockMovement {
   valueDelta    Decimal      @map("value_delta") @db.Decimal(24, 6)
   sourceType    String       @map("source_type")
   sourceId      String       @map("source_id") @db.Uuid
+  reason        String?
+  requestHash   String?      @map("request_hash")
   sourceLine    Int          @map("source_line")
   requestId     String       @map("request_id") @db.Uuid
   createdById   String       @map("created_by_id") @db.Uuid
