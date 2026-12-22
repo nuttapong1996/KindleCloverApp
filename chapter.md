@@ -85,55 +85,50 @@
 
 ## 4. งานกำลังดำเนินการ
 
-Roadmap วันที่ 5 เสร็จระดับโค้ดและชุดทดสอบแล้ว งานถัดไปคือ stock adjustment, รายรับรายจ่าย, dashboard/report และ Discord worker ตาม dependency ของทั้งสองแอป ให้เริ่มเมื่อได้รับอนุญาต
+Roadmap วันที่ 6 เสร็จระดับโค้ดและการทดสอบแล้ว PostgreSQL 17 ผ่าน Docker Compose ใน development และฐานทดสอบแยก `kindle_clover_test` ใช้งานได้จริง
 
 ### 4.1 Farm
 
-- [ ] Dashboard งานวันนี้ รอบใกล้เก็บเกี่ยว และผลผลิต/ต้นทุน
-- [ ] รายงานผลผลิตและต้นทุนตามรอบและช่วงเวลา โดยใช้ summary ที่มีอยู่
+- [x] Dashboard งานวันนี้และค้าง รอบใกล้เก็บเกี่ยว 7 วัน ผลผลิตใช้ได้/เสีย และต้นทุนรวม
+- [x] รายงานตามรอบและช่วงวันที่ที่เลือก ต้นทุนต่อ kg และสถานะปิดรอบ หน้า `/reports`
 
 ### 4.2 POS
 
-- [ ] Stock adjustment และของเสียพร้อมเหตุผล ผู้บันทึก ป้องกัน retry และล็อกสต๊อก
-- [ ] รายรับอื่น รายจ่ายอื่น แยกหมวด ป้องกันต้นทุน stock และการคืนเงินถูกนับซ้ำ
-- [ ] Dashboard รายงานยอดสุทธิ COGS กำไร ค่าธรรมเนียม รายรับรายจ่ายและสินค้าใกล้หมด
+- [x] Stock adjustment เพิ่ม/ลด และของเสีย บันทึกเหตุผลและผู้ทำรายการ ตรวจหน่วยและยอดคงเหลือ ล็อกยอดสต๊อก คำนวณต้นทุนเฉลี่ยและป้องกัน retry ซ้ำ
+- [x] รายรับ/รายจ่ายอื่น แยกหมวดหมู่ ระบุวันที่ ป้องกัน request ID ซ้ำ และปฏิเสธข้อมูลอ้างอิงบิล/รับเข้าจาก client
+- [x] Dashboard และรายงานช่วงวัน/เดือน ยอดขายสุทธิ COGS กำไร ค่าธรรมเนียม รายการอื่น ผลต่างปรับสต๊อก ช่องทางขาย หมวดสินค้า และสินค้าใกล้หมด
+- [x] หน้า `/inventory/adjust`, `/finances`, `/reports` พร้อม protected API และประวัติสต๊อก
+- [x] ทดสอบ void ข้ามวันตามเวลาไทย: คืนยอดขาย COGS และค่าธรรมเนียมในวัน void; รายการรายรับรายจ่ายที่ผูกต้นทุนสต๊อกไม่รวมซ้ำในกำไร
 
 ### 4.3 Shared worker
 
-- [ ] ส่ง Discord ฝั่ง server ใช้ durable records และ conditional claim ตรวจ dueAt/doneAt ของงานล่าสุดและสต๊อกล่าสุดก่อนส่ง
-- [ ] กำหนดสถานะ UNKNOWN เมื่อผลส่งไม่แน่ชัด ไม่ส่งซ้ำอัตโนมัติ ทดสอบ worker แข่งขันและ Discord ล่ม
+- [x] Discord worker ทำงานฝั่ง server ด้วย conditional claim ตรวจ dueAt/doneAt ล่าสุดและสต๊อกล่าสุดก่อนส่ง
+- [x] UNKNOWN สำหรับผลส่งไม่ชัดเจนหรือ claim ค้าง และไม่ส่งซ้ำอัตโนมัติ
+- [x] ทดสอบ worker สองตัวแข่งขันบน PostgreSQL จริง และทดสอบผลส่ง UNKNOWN ด้วย mock
+- [x] คำสั่ง `npm run worker` และ production Compose profile notifications
+- [ ] ทดสอบส่งเข้า Discord จริงเมื่อมี webhook ของผู้ใช้ และเพิ่มสรุปประจำวันหากต้องการหลัง MVP
 
 ## 5. งานที่ต้องทำต่อจากชุดปัจจุบัน
 
-### Farm
+### เตรียมใช้งานจริง (Roadmap วันที่ 7)
 
-- [ ] ส่งแจ้งเตือนงานผ่าน Discord worker
-- [ ] Dashboard งานวันนี้ รอบใกล้เก็บเกี่ยว ผลผลิตและต้นทุนสะสม
-- [ ] รายงานแยกรอบและต้นทุนต่อ kg (ต้นทุนรวม ÷ ผลผลิตใช้ได้รวม; ไม่มีผลผลิตคืน NULL; ก่อนปิดรอบเป็นค่าชั่วคราว)
-- [ ] ทดสอบ flow เพาะ → ย้าย → กิจกรรม/ต้นทุน → เก็บหลายครั้ง → ปิดรอบ ตาม acceptance tests
-
-### POS
-
-- [ ] Stock adjustment และของเสีย พร้อมประวัติและเหตุผล
-- [ ] รายรับอื่น รายจ่ายอื่น แยกหมวด ป้องกันต้นทุนที่รวมใน stock ถูกหักซ้ำ
-- [ ] Dashboard/รายงานวัน เดือน หมวดหมู่ ช่องทางขาย ยอดขายสุทธิ COGS กำไรขั้นต้น ค่าธรรมเนียม กำไรจากรายการที่บันทึก และสินค้าใกล้หมด
-- [ ] ทดสอบ void ข้ามวันและการสรุปวันตาม Asia/Bangkok ทดสอบ checkout/void พร้อมกันกับ PostgreSQL จริง
-
-### งานร่วมและเตรียมใช้งานจริง
-
-- [ ] Internal worker สำหรับ Discord และงานตามเวลา ใช้ durable records/outbox, conditional claim, dedupe และ UNKNOWN เมื่อผลส่งไม่แน่ชัด หลีกเลี่ยงการส่งซ้ำอัตโนมัติในกรณีดังกล่าว
-- [ ] แจ้งเตือนงาน Farm, สินค้าใกล้หมด POS และสรุปประจำวันตามลำดับความสำคัญ
-- [ ] ทดสอบ worker สองตัวแข่งขันกัน Discord ล่ม และความเป็นอิสระระหว่างการแจ้งเตือนกับ transaction ธุรกิจ
-- [ ] ทดสอบ Docker Compose จริง, migration ฐานเปล่า, seed, DB roles, การสำรองและ restore ในฐานแยก
-- [ ] ทดสอบ Login/API สองบัญชีบนฐานจริง ทดสอบ PWA บน iPhone และคอมพิวเตอร์ผ่าน HTTPS ตรวจ cache, offline, session และ UI responsive
-- [ ] ตรวจ security และ production readiness บน Mini PC/Xpenology/Cloudflare Tunnel ตาม specification ก่อนขออนุญาต deploy
-- [ ] ตรวจ dependency/UI ตาม stack ที่กำหนด (Lucide ใช้งานแล้ว ส่วน shadcn/ui ยังรอ dependency จาก registry)
+- [x] ทดสอบ Farm flow ผ่านฟอร์มจริงใน Chrome: เพาะ ย้าย กิจกรรม/ต้นทุน 75 บาท เก็บสองครั้ง 5 kg เสีย 0.5 kg ปิดรอบ และรายงานต้นทุน 15 บาท/kg
+- [x] ทดสอบ POS flow ผ่านฟอร์มจริงใน Chrome ที่ viewport iPhone 13: รับ 20 ชิ้นมูลค่า 140 บาท ขายสุทธิ 70 บาท COGS 35 ค่าธรรมเนียม 7 คืนบิล ปรับของเสีย 2 ชิ้น คงเหลือ 18 มูลค่า 126 และรายจ่ายอื่น 10 บาท
+- [x] ทดสอบ migration ฐานเปล่าบน PostgreSQL 17 จริง และ concurrency tests รับเข้า/ขาย/void/worker ในฐานแยก
+- [x] ทดสอบล็อกอินและเปิดหน้า dashboard/report/finance/adjustment ผ่าน HTTP จริงด้วยบัญชีทดสอบชั่วคราว
+- [x] Docker production images build และ healthy ทั้ง linux/arm64 และ linux/amd64 (emulation บน Mac); migration 4 รายการและ role grants จริงแยก Farm/POS/Backup
+- [x] Backup ผ่าน role อ่านอย่างเดียว และ restore ใน PostgreSQL tmpfs แยก ตรวจจำนวนแถวและ content digest หลังตั้ง timezone UTC ตรงกันทุก 24 ตารางรวม migration history
+- [x] Login/API สองบัญชี Owner/Member เห็นข้อมูลเดียวกัน แต่ session แยกแอป, anonymous API 401, cross-origin write 403
+- [x] Chrome เดสก์ท็อปและ viewport iPhone 13 ผ่าน HTTPS proxy local: secure HttpOnly session cookie, service worker, manifest standalone, cache เฉพาะ static, offline fallback และหน้าไม่ล้น viewport
+- [x] ตรวจ dependency และ UI: npm audit 0 vulnerabilities, Next/React/TypeScript/Tailwind/Lucide/Zod/Prisma/Auth.js ใช้งานจริง; UI ใช้ shared components ที่เขียนเอง ยังไม่มี shadcn/ui
+- [ ] ทดสอบติดตั้ง PWA และ flow บน iPhone จริงผ่าน HTTPS domain จริง
+- [ ] ยืนยันความเข้ากันได้และพื้นที่สำรองบน Mini PC/Xpenology, Cloudflare Tunnel และ access policy ของเครื่องจริงก่อน deploy
 
 ### หลัง flow หลักของทั้งสองแอปผ่าน
 
 - [ ] Farm → POS explicit transfer จากรอบปิด พร้อมต้นทุนสุดท้าย ตรวจยอดโอนคงเหลือ transfer ID แบบ unique และสถานะ PENDING/COMPLETED/FAILED ไม่เพิ่มต้นทุนภายนอกซ้ำ
 - [ ] Bakery recipe, costing, production batches และการแปลงหน่วย/บรรจุกล่องพร้อมตัด stock ต้นทาง
-- [ ] CSV export, รายงานหรือรูปแบบใบเสร็จเพิ่มเติมตามลำดับความสำคัญของผู้ใช้
+- [ ] CSV export, Discord daily summary, รายงานหรือรูปแบบใบเสร็จเพิ่มเติมตามลำดับความสำคัญของผู้ใช้
 
 ## 6. จุดเริ่มอ่านโค้ดสำหรับ AI ตัวถัดไป
 
@@ -148,6 +143,9 @@ Roadmap วันที่ 5 เสร็จระดับโค้ดและ
 | `packages/database/src/farm/tasks.ts` | งาน/ปฏิทินและ durable notifications |
 | `packages/database/src/pos/sales.ts` | ช่องทางขาย Checkout, history, void แบบ transaction พร้อม outbox |
 | `packages/database/src/pos/stock.ts` | StockDecimal, stockTotals, receiptLineValue, lockStockBalances ใช้ซ้ำใน Checkout/void/adjustment |
+| `packages/database/src/pos/adjustments.ts` | ปรับสต๊อกและของเสีย ต้นทุนและ idempotency |
+| `packages/database/src/pos/finances.ts` | รายรับรายจ่ายและรายงานวัน/เดือน |
+| `packages/database/src/notifications/worker.ts` | Conditional claim, Discord sender และการตรวจสถานะล่าสุด |
 | `packages/database/src/pos/inventory.ts` | ตัวอย่าง transaction, request hash, retry และ snapshots |
 | `packages/shared/src/catalog.ts` | authenticatedJson และ catalogHandlers ตรวจ session/origin และ error response |
 | `packages/shared/src/dates.ts` | การคำนวณวันและแสดงผลตามประเทศไทย |
@@ -167,7 +165,7 @@ Roadmap วันที่ 5 เสร็จระดับโค้ดและ
 
 ### ข้อควรระวังด้านข้อมูลและธุรกรรม
 
-- Migration ปัจจุบันมี `202612220001_initial`, `202612220002_auth`, `202612220003_cycles_inventory` ให้เพิ่ม migration ใหม่เมื่อเปลี่ยน schema และปรับ tests/เอกสารที่เกี่ยวข้อง
+- Migration ปัจจุบันเพิ่ม `202612220004_stock_adjustment` จากสาม migration เดิม ให้เพิ่ม migration ใหม่เมื่อเปลี่ยน schema และปรับ tests/เอกสารที่เกี่ยวข้อง
 - Migration มี trigger สำหรับประวัติการขายและสต๊อก ตรวจข้อจำกัดก่อนออกแบบ checkout/void โดยเฉพาะ sales ที่ยอมให้เปลี่ยนสถานะตามกติกาเท่านั้น ต้องสร้างยอดบิลสุดท้ายให้ถูกต้องใน transaction
 - `lockStockBalances` ล็อกยอดและสินค้าเรียงตาม ID และรองรับข้อมูลเดิมที่ยังไม่มี balance เมื่อไม่มีประวัติ หลีกเลี่ยงการสลับลำดับ lock กับ inventory/catalog
 - ราคาต่อหน่วย decimal(16,6), จำนวน decimal(12,3), มูลค่าและ COGS decimal(24,6), ต้นทุนเฉลี่ย decimal(24,12), เงินในบิล decimal(12,2) ใช้ `StockDecimal` และ ROUND_HALF_UP ตามกติกาที่มีอยู่
@@ -177,25 +175,24 @@ Roadmap วันที่ 5 เสร็จระดับโค้ดและ
 
 ## 7. ผลการทดสอบล่าสุดและข้อจำกัด
 
-ผลจากรอบที่จบโมดูลเก็บเกี่ยว/งาน Farm และประวัติ/ยกเลิกบิล POS
+ผลจากรอบ Roadmap วันที่ 7 (ทดสอบ UI, Docker production และ backup/restore จริงในเครื่องพัฒนา)
 
 | คำสั่ง/การตรวจสอบ | ผลล่าสุด |
 |---|---|
 | `npm run typecheck` | ผ่านทั้งสองแอปและ packages |
 | `npm run lint` | ผ่าน |
-| `npm test` | ผ่าน 54 tests, ข้าม 3 tests |
+| `npm test` | ผ่าน 59 tests, ข้าม 0 tests เมื่อกำหนด TEST_DATABASE_URL |
 | `DOCKER_BUILD=1 NEXT_TELEMETRY_DISABLED=1 npm run build` | production standalone build ทั้งสองแอปผ่าน |
-| PostgreSQL จริงพร้อมกัน | ยังไม่ผ่านการตรวจสอบจริง; ข้าม tests ของใบรับสินค้า, checkout และ void เนื่องจากไม่มี TEST_DATABASE_URL ที่เข้าถึงได้ |
-| Docker daemon, restore, browser และ iPhone จริง | ยังรอทดสอบ |
+| PostgreSQL จริงพร้อมกัน | ผ่านใบรับสินค้า checkout void และ worker ในฐานทดสอบแยก |
+| Docker production และ browser | ทั้ง ARM64/AMD64 healthy; Chrome ผ่าน workflow และ PWA HTTPS local; backup/restore ตรง 24 ตาราง; ยังรอ iPhone จริงและ Cloudflare Tunnel |
 
 ข้อจำกัดของสภาพแวดล้อมรอบก่อน
 
 - Docker socket, การเปิด local listening port และการเชื่อมต่อ npm registry ถูกจำกัด จึงใช้ PGlite ทดสอบ database logic และ transaction แบบ sequential พร้อมตรวจ build artifacts แทนการเปิดเว็บจริง
 - npm Workspaces และ Node test runner ถูกเลือกให้เหมาะกับ dependencies ที่มีใน cache; ใช้ `npm install` ตามปกติเมื่อ registry เข้าถึงได้ หากอยู่ใน sandbox เดิมเคยใช้ cache สำรอง `/private/tmp/kindle-npm.uT9eJv` และ Prisma schema engine ใน `/private/tmp/kindle-prisma.pFDIk4/` (ตรวจว่ามีอยู่ก่อนใช้ เพราะเป็นไฟล์ชั่วคราว)
-- Tailwind production build มี prebuild CSS script เพื่อหลีกเลี่ยงข้อจำกัด local port ของ loader ส่วน shadcn/ui ยังรอ dependency จาก registry
-- Git repository จริงอยู่บน branch main แต่ยังไม่มี commit หรือ remote; `git add` ถูกปฏิเสธเพราะเขียน `.git/index.lock` ไม่ได้, GitHub token ใช้ไม่ได้ และเชื่อม API ไม่สำเร็จ ผู้ใช้อนุญาตให้ commit แยกและ push ขึ้น GitHub รวมถึงสร้าง repo ชื่อ KindleCloverApp หากไม่พบ เมื่อสิทธิ์และการเชื่อมต่อพร้อม ให้นำประวัติ commit ที่เตรียมไว้จาก Git bundle เข้า repository เดิมก่อน push
-- เตรียม commit ใน repository ชั่วคราวและตรวจว่า snapshot สุดท้ายตรงกับไฟล์โปรเจกต์ทั้งหมดที่ Git จะ track (ยกเว้นไฟล์ที่ ignore) พร้อมตรวจ `git bundle verify` แล้ว ไฟล์อยู่ที่ `/private/var/folders/12/2dthwm_x7tj7ynwgbt_pytnh0000gn/T/KindleCloverApp-commits-zptifce4/KindleCloverApp.bundle` ซึ่งเป็นพื้นที่ชั่วคราว ควรเก็บไฟล์ bundle ไว้จนกว่าจะนำเข้าประวัติสำเร็จ
-- ประวัติใน bundle มี 4 commits ได้แก่ Foundation ถึง Checkout, Farm harvest/tasks, POS history/void และเอกสาร หาก repository เดิมยังไม่มี commit และมีสิทธิ์เขียน `.git` ให้ตรวจไฟล์ปัจจุบัน แล้วใช้ `git fetch <bundle-path> refs/heads/main` และ `git reset --mixed FETCH_HEAD` เพื่อนำประวัติเข้าโดยรักษาไฟล์ใน working tree จากนั้นตรวจ `git status` และยืนยัน GitHub authentication/remote ก่อน push หรือสร้าง private repository หากตรวจแล้วไม่พบ
+- Tailwind production build มี prebuild CSS script เพื่อหลีกเลี่ยงข้อจำกัด local port ของ loader UI ใช้ component ที่เขียนเองและยังไม่มี shadcn/ui
+- Git repository อยู่บน branch `main` และมี remote `origin` ของ GitHub (`nuttapong1996/KindleCloverApp`) แล้ว ใช้ `git status`, `git fetch origin main` และตรวจความแตกต่างก่อน commit/push ตามปกติ ประวัติ Foundation, Farm, POS และเอกสารเดิมถูกนำเข้าเรียบร้อยแล้ว
+
 
 ## 8. คำสั่งตรวจสอบหลังจบโมดูล
 

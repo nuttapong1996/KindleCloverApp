@@ -73,4 +73,18 @@ docker compose --env-file .env.deploy -f compose.deploy.yaml --profile restore r
 
 ## สถานะการตรวจสอบ
 
-Docker daemon ถูกจำกัดสิทธิ์ในสภาพแวดล้อมพัฒนา จึงยังต้องทดสอบ build image, migration, startup, backup/restore จริง และ Cloudflare Tunnel บนเครื่องทดสอบ ขั้นตอน Worker สำหรับ Discord จะเพิ่มพร้อมโมดูล notification
+ทดสอบด้วย Docker Desktop บน Mac โดยใช้ Compose project ทดสอบแยก และ PostgreSQL 17 พร้อมข้อมูล fixture
+
+- Production images ของ migration, Farm และ POS build และ startup สำเร็จทั้ง `linux/arm64` และ `linux/amd64` (ผ่าน emulation สำหรับ CPU Intel)
+- Migration ทั้ง 4 รายการและ runtime role grants ผ่าน การแยก schema ของ Farm/POS และ backup read-only ตรวจจาก PostgreSQL จริง
+- Backup สร้างสำเร็จและ restore ผ่าน PostgreSQL tmpfs แยก เปรียบเทียบจำนวนแถวและ content digest ตรงกันทุก 24 ตารางรวม migration history เมื่อใช้ timezone UTC เดียวกัน
+- ทดสอบสองแอปหลัง HTTPS proxy local ด้วย Chrome เดสก์ท็อปและ viewport iPhone 13 ผ่าน flow หลัก Secure Cookie, PWA static cache และ offline fallback
+- ยังต้องตรวจสอบ Container Manager, external network, Cloudflare Tunnel, access policy, HTTPS domain จริง, พื้นที่ backup แยก และ iPhone จริงที่ Mini PC/Xpenology ก่อนเริ่มใช้งานจริง
+
+เปิด worker ด้วย profile notifications หลังตั้งค่า FARM_DISCORD_WEBHOOK_URL และ/หรือ POS_DISCORD_WEBHOOK_URL ในไฟล์ .env.deploy และ build migration image แล้ว
+
+```sh
+docker compose --env-file .env.deploy -f compose.deploy.yaml --profile notifications up -d worker
+```
+
+Worker ใช้ DB role ของแต่ละแอปแยกกันและมี network สำหรับ HTTPS ขาออกโดยไม่มีพอร์ตที่ publish

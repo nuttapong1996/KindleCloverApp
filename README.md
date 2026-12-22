@@ -62,6 +62,20 @@ unset account_email
 
 ระบบจำกัดการลองเข้าสู่ระบบผ่าน PostgreSQL ร่วมกันได้ 5 ครั้งต่ออีเมลใน 15 นาที และ 30 ครั้งต่อนาทีรวมสองแอป สำหรับหน้า UI ใช้ `requireUser()` และ API ใช้ `getCurrentUser()` จาก auth.ts ของแอปเพื่อปฏิเสธคำขอที่ไม่มี session ที่ยังใช้งานได้
 
+## รายงานและแจ้งเตือน
+
+POS เปิดเมนูคลังสินค้า → ปรับสต๊อก / ของเสีย ระบุเหตุผลทุกครั้ง ยอดลดใช้ต้นทุนเฉลี่ยจากคลัง ยอดเพิ่มระบุต้นทุนเอง รายรับรายจ่ายอื่นใช้เฉพาะรายการที่ยังไม่รวมในบิล ค่าธรรมเนียม หรือ stock cost รายงานช่วงเวลาใช้ Asia/Bangkok และกลับยอดขาย ต้นทุน และค่าธรรมเนียมเดิมในวันที่ void แสดงผลต่างมูลค่าปรับสต๊อกแยกก่อนคำนวณกำไร
+
+Farm แสดงงานค้างและงานวันนี้ รอบใกล้เก็บเกี่ยวภายใน 7 วัน และผลผลิต/ต้นทุนสะสม รายงานเลือกช่วงเวลาได้ ต้นทุนต่อ kg คือค่าใช้จ่ายของช่วงที่เลือกหารผลผลิตใช้ได้ในช่วงเดียวกัน หากต้องการต้นทุนสุดท้ายของรอบให้เลือกทุกช่วงเวลาและดูรอบที่ปิดแล้ว
+
+Worker ใช้ webhook ฝั่ง server เท่านั้น ตั้งค่า `FARM_DISCORD_WEBHOOK_URL` และ/หรือ `POS_DISCORD_WEBHOOK_URL` ใน .env แล้วรัน
+
+```sh
+npm run worker
+```
+
+ทดสอบรอบเดียวด้วย `npm run worker -- --once` งานที่ยังค้างและถึงกำหนดจะถูกส่ง ส่วน POS ตรวจยอดคงเหลือล่าสุดก่อนส่ง หากผลส่งไม่ชัดเจนหรือ worker หยุดกลางทาง ให้ตรวจสถานะ UNKNOWN ในฐานข้อมูล ไม่ส่งคำขอเดิมซ้ำอัตโนมัติ รายการที่หมดความจำเป็นหรือ Discord ปฏิเสธจะมีสถานะ FAILED
+
 ## ตรวจสอบ
 
 ```sh
@@ -73,7 +87,7 @@ npm run build
 
 ## สถานะ
 
-Foundation มี Next.js App Router ทั้งสองแอป Shared Packages, schema, migrations, seed, Auth.js, Compose development/production, PWA และ backup/restore scripts แล้ว โมดูล Farm รองรับข้อมูลหลัก รอบปลูก กิจกรรม ต้นทุน เก็บเกี่ยวและงานตามปฏิทิน ส่วน POS รองรับข้อมูลหลัก รับเข้า/คงเหลือ ช่องทางขาย Checkout และประวัติ/ยกเลิกบิลแบบคืนสต๊อก ผ่าน typecheck, lint, automated tests และ production build ทั้งสองแอป ยังรอ PostgreSQL และ Docker จริง, การติดตั้งบน iPhone และคอมพิวเตอร์ผ่าน HTTPS, Discord worker, stock adjustment, รายรับรายจ่าย และรายงานเพิ่มเติม ดูความคืบหน้าใน [chapter.md](chapter.md)
+Foundation มี Next.js App Router ทั้งสองแอป Shared Packages, schema, migrations, seed, Auth.js, Compose development/production, PWA และ backup/restore scripts แล้ว โมดูล Farm รองรับข้อมูลหลัก รอบปลูก กิจกรรม ต้นทุน เก็บเกี่ยวและงานตามปฏิทิน ส่วน POS รองรับข้อมูลหลัก รับเข้า/คงเหลือ ช่องทางขาย Checkout และประวัติ/ยกเลิกบิลแบบคืนสต๊อก ผ่าน typecheck, lint, automated tests และ production build ทั้งสองแอป เพิ่ม stock adjustment, รายรับรายจ่าย, dashboard/report และ Discord worker แล้ว ทดสอบ PostgreSQL 17 จริงใน Docker รวมถึง concurrency, production images ARM64/AMD64, backup/restore และ flow ทั้งสองแอปผ่าน Chrome HTTPS local แล้ว ยังรอ webhook จริง, PWA บน iPhone จริงและ deployment ผ่าน Cloudflare Tunnel บน Mini PC ดูความคืบหน้าใน [chapter.md](chapter.md)
 
 ## Docker Development
 
@@ -121,7 +135,7 @@ API ของ Farm คือ `/api/varieties` และ `/api/plots` ส่ว�
 
 ### UI และ Tailwind CSS
 
-UI ใช้ shared components และ Tailwind CSS 4 โหมดพัฒนาใช้ Tailwind Turbopack loader ส่วน Production Build รัน `build:css` ก่อน Next build เพื่อสร้าง CSS จาก Tailwind compiler โดยอัตโนมัติ จึงทดสอบ Build ได้ใน sandbox ที่ไม่อนุญาตให้ loader เปิดพอร์ตภายใน การใช้งาน shadcn/ui ยังรอติดตั้ง dependency จาก registry
+UI ใช้ shared components และ Tailwind CSS 4 โหมดพัฒนาใช้ Tailwind Turbopack loader ส่วน Production Build รัน `build:css` ก่อน Next build เพื่อสร้าง CSS จาก Tailwind compiler โดยอัตโนมัติ จึงทดสอบ Build ได้ใน sandbox ที่ไม่อนุญาตให้ loader เปิดพอร์ตภายใน UI ปัจจุบันใช้ shared components ที่เขียนเองและ Lucide โดยยังไม่ได้ใช้ shadcn/ui
 
 
 ## รอบปลูก Farm และคลังสินค้า POS
