@@ -23,6 +23,7 @@
     "test:db": "npm run test -w @kindle-clover/database",
     "test:auth": "npm run test -w @kindle-clover/auth",
     "auth:provision": "npm run provision -w @kindle-clover/auth --",
+    "worker": "npm run worker -w @kindle-clover/database --",
     "test:pwa": "npm run test -w @kindle-clover/pwa"
   },
   "overrides": {

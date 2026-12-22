@@ -15,6 +15,7 @@
     "./tasks": "./src/farm/tasks.ts"
   },
   "scripts": {
+    "worker": "tsx src/notifications/run.ts",
     "generate": "prisma generate",
     "validate": "prisma validate",
     "migrate": "prisma migrate deploy",

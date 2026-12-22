@@ -82,6 +82,25 @@ services:
       POS_AUTH_SECRET: ${POS_AUTH_SECRET:?Set POS_AUTH_SECRET}
       POS_AUTH_URL: ${POS_AUTH_URL:?Set POS_AUTH_URL}
       TZ: Asia/Bangkok
+  worker:
+    image: kindle-clover-migration:prod
+    profiles: [notifications]
+    command: [npm, run, worker]
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    environment:
+      FARM_DATABASE_URL: ${FARM_DATABASE_URL:?Set FARM_DATABASE_URL}
+      POS_DATABASE_URL: ${POS_DATABASE_URL:?Set POS_DATABASE_URL}
+      FARM_DISCORD_WEBHOOK_URL: ${FARM_DISCORD_WEBHOOK_URL:-}
+      POS_DISCORD_WEBHOOK_URL: ${POS_DISCORD_WEBHOOK_URL:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks: [database, worker-egress]
   backup:
     image: postgres:17-alpine
     profiles: [ops]
@@ -151,3 +170,4 @@ networks:
     name: ${CLOVER_TUNNEL_NETWORK:?Set CLOVER_TUNNEL_NETWORK}
   restore:
     internal: true
+  worker-egress: {}
