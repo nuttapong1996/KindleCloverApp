@@ -73,7 +73,7 @@ npm run build
 
 ## สถานะ
 
-Foundation มี Next.js App Router ทั้งสองแอป และ Shared Packages สำหรับ UI, การตั้งค่ากิจการ และ validation Database Foundation มี schema, migration, seed และ Compose สำหรับ PostgreSQL แล้ว การทดสอบ migration ใช้ PostgreSQL แบบฝังตัวผ่าน PGlite โดยยังรอทดสอบกับ PostgreSQL ที่รันใน Docker จริงและทดสอบ seed ผ่าน Prisma Authentication มีหน้า Login, Logout, Session, API ที่ตรวจสิทธิ์ และ CLI จัดการบัญชีแล้ว ทดสอบ Auth.js HTTP flow ด้วย fixture repository และ migration ด้วย PGlite ระหว่างรอทดสอบ PostgreSQL ใน Docker จริง Docker Setup มีไฟล์ build แยกสำหรับแอป, Compose development/production, database roles และบริการ backup/restore test แล้ว ยังรอทดสอบ container จริง PWA มี manifest, ไอคอนแยก, offline fallback และ Service Worker สำหรับ static assets แล้ว ทดสอบกฎ cache และ build ผ่าน ยังรอติดตั้งจริงบน iPhone และคอมพิวเตอร์ผ่าน HTTPS โมดูลข้อมูลหลัก Farm และ POS รองรับสร้าง/แก้ไข/ค้นหา พร้อม API ตรวจสิทธิ์และกฎรักษาประวัติแล้ว โมดูลรอบปลูกและรับสินค้าคงคลังพร้อมประวัติและการคำนวณต้นทุนเฉลี่ยแล้ว กิจกรรมและต้นทุน Farm, ช่องทางขายและ Checkout POS พร้อมบันทึกการชำระและบิลแล้ว ส่วน worker, การเก็บเกี่ยว, ประวัติและยกเลิกบิล รวมถึงรายงานจะพัฒนาในขั้นต่อไป
+Foundation มี Next.js App Router ทั้งสองแอป Shared Packages, schema, migrations, seed, Auth.js, Compose development/production, PWA และ backup/restore scripts แล้ว โมดูล Farm รองรับข้อมูลหลัก รอบปลูก กิจกรรม ต้นทุน เก็บเกี่ยวและงานตามปฏิทิน ส่วน POS รองรับข้อมูลหลัก รับเข้า/คงเหลือ ช่องทางขาย Checkout และประวัติ/ยกเลิกบิลแบบคืนสต๊อก ผ่าน typecheck, lint, automated tests และ production build ทั้งสองแอป ยังรอ PostgreSQL และ Docker จริง, การติดตั้งบน iPhone และคอมพิวเตอร์ผ่าน HTTPS, Discord worker, stock adjustment, รายรับรายจ่าย และรายงานเพิ่มเติม ดูความคืบหน้าใน [chapter.md](chapter.md)
 
 ## Docker Development
 
@@ -159,3 +159,12 @@ API ใช้ GET/POST `/api/channels`, PUT `/api/channels/<id>`, POST `/api/sal
 
 เพิ่มชุดทดสอบ `operations.test.ts` สำหรับ Farm logs, Checkout, rollback และ auth และ `sales-postgres.test.ts` สำหรับการแข่งขันขายหน่วยสุดท้ายและ replay พร้อมกันบน PostgreSQL จริง (ต้องกำหนด TEST_DATABASE_URL ตามหัวข้อก่อนหน้า)
 
+## เก็บเกี่ยว งานประจำวัน และยกเลิกบิล
+
+Farm เปิดเมนูเก็บเกี่ยวเพื่อบันทึกน้ำหนักใช้ได้และเสียหายหลายครั้งต่อรอบ ล็อกรอบปลูกใน transaction และใช้ request ID ป้องกันรายการซ้ำ ห้ามเพิ่มผลผลิตหลังปิดรอบ รายงานเบื้องต้นแยกรอบแสดงต้นทุนสะสมและต้นทุนต่อกิโลกรัม (ไม่มีผลผลิตแสดงว่าง; รอบเปิดเป็นค่าชั่วคราว)
+
+เมนูงานมีปฏิทินรายเดือน เลือกวันและผู้รับผิดชอบ กำหนดวันเวลาตาม Asia/Bangkok บันทึกสถานะเสร็จ งานที่เสร็จจะรักษาประวัติไว้ การเพิ่มหรือเปลี่ยนกำหนดงานสร้าง durable notification สำหรับ Discord โดยใช้ task ID, due date และ channel เป็น unique key; worker จะตรวจสถานะและกำหนดล่าสุดก่อนส่งในโมดูลถัดไป API GET/POST `/api/harvests`, GET/POST `/api/tasks`, PUT `/api/tasks/<id>`
+
+POS เปิดเมนูประวัติ เพื่อค้นหาเลขบิล/SKU/ชื่อสินค้า กรองวันที่ตามเวลาไทยและสถานะ ดูใบเสร็จดิจิทัลและยกเลิกทั้งบิลหลังผู้ขายยืนยันคืนเงินเต็มจำนวนจริง การยกเลิกล็อกบิลและสต๊อก คืนจำนวนและมูลค่าตามต้นทุน snapshot เดิม บันทึกเหตุผล ผู้ยกเลิก และ movement แบบ atomic เก็บ payment เดิมและแสดงยอดคืนเงินจากบิลเดิม ไม่มีการสร้างรายจ่ายซ้ำจากการคืนเงิน กรณีสินค้าคืนเสียหายให้ลง adjustment เมื่อโมดูลดังกล่าวพร้อม
+
+API GET `/api/sales` รองรับ page, from, to, status, query และ POST `/api/sales/<id>/void` ใช้ request ID เพื่อคืนผลเดิมเมื่อ retry และปฏิเสธการยกเลิกซ้ำด้วยคำขอใหม่
