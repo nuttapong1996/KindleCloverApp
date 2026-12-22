@@ -10,7 +10,9 @@
     "./cycles": "./src/farm/cycles.ts",
     "./inventory": "./src/pos/inventory.ts",
     "./farm-logs": "./src/farm/logs.ts",
-    "./sales": "./src/pos/sales.ts"
+    "./sales": "./src/pos/sales.ts",
+    "./harvests": "./src/farm/harvests.ts",
+    "./tasks": "./src/farm/tasks.ts"
   },
   "scripts": {
     "generate": "prisma generate",

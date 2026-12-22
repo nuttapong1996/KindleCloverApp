@@ -8,8 +8,8 @@ import type { Application } from "@kindle-clover/shared";
 const farmNavigation = [
   { label: "หน้าหลัก", href: "/", icon: House, available: true },
   { label: "รอบปลูก", href: "/cycles", icon: Sprout, available: true },
-  { label: "งาน", href: "/tasks", icon: ListTodo, available: false },
-  { label: "เก็บเกี่ยว", href: "/harvests", icon: Wheat, available: false },
+  { label: "งาน", href: "/tasks", icon: ListTodo, available: true },
+  { label: "เก็บเกี่ยว", href: "/harvests", icon: Wheat, available: true },
   { label: "เพิ่มเติม", href: "/more", icon: Ellipsis, available: true },
 ];
 const posNavigation = [

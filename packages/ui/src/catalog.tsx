@@ -5,17 +5,17 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Pencil, Plus, Search, X } from "lucide-react";
 import { formatDecimal } from "@kindle-clover/shared";
-import { formatThaiDate } from "@kindle-clover/shared/dates";
+import { formatThaiDate, formatThaiDateTime } from "@kindle-clover/shared/dates";
 
 type Row = { id: string; [key: string]: string | number | boolean | null };
 type Draft = Record<string, string | boolean>;
 type Option = { value: string; label: string };
 export type CatalogField = {
-  key: string; label: string; type: "text" | "integer" | "decimal" | "select" | "checkbox" | "url" | "date";
+  key: string; label: string; type: "text" | "integer" | "decimal" | "select" | "checkbox" | "url" | "date" | "datetime";
   options?: Option[]; required?: boolean; hint?: string; maxLength?: number;
 };
 export type CatalogColumn = {
-  key: string; label: string; type?: "status" | "price" | "link" | "date";
+  key: string; label: string; type?: "status" | "price" | "link" | "date" | "datetime";
   values?: Record<string, string>;
 };
 
@@ -35,6 +35,7 @@ function displayValue(row: Row, column: CatalogColumn): string {
   if (column.values) return column.values[String(value)] ?? String(value);
   if (column.type === "price") return `฿${formatDecimal(String(value), 2)}`;
   if (column.type === "date") return formatThaiDate(String(value));
+  if (column.type === "datetime") return formatThaiDateTime(String(value));
   return String(value);
 }
 
@@ -135,7 +136,7 @@ export function CatalogScreen({ title, addLabel, endpoint, rows, fields, columns
                 <label htmlFor={id}>{field.label}</label>
                 {field.type === "select" ? <select {...common} value={String(editor.values[field.key])} onChange={event => change(field.key, event.target.value)} required={field.required}>
                   {!field.options?.some(option => option.value === "") && <option value="" disabled>เลือก{field.label}</option>}{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-                </select> : <input {...common} type={field.type === "integer" ? "number" : field.type === "url" ? "url" : field.type === "date" ? "date" : "text"}
+                </select> : <input {...common} type={field.type === "integer" ? "number" : field.type === "url" ? "url" : field.type === "date" ? "date" : field.type === "datetime" ? "datetime-local" : "text"}
                   inputMode={field.type === "decimal" ? "decimal" : field.type === "integer" ? "numeric" : undefined}
                   min={field.type === "integer" ? 1 : undefined} step={field.type === "integer" ? 1 : undefined}
                   value={String(editor.values[field.key] ?? "")} onChange={event => change(field.key, event.target.value)}

@@ -10,7 +10,7 @@ export default async function CyclesPage() {
   const [rows, varieties, plots] = await Promise.all([cycles().list(), resources.varieties.list(), resources.plots.list()]);
   const activePlots = plots.filter(plot => plot.active);
   return <CatalogScreen title="รอบปลูก" addLabel="เพิ่มรอบปลูก" endpoint="/api/cycles" rows={rows} idempotentCreate readOnlyField="closedOn"
-    relatedLinks={[{ href: "/activities", label: "กิจกรรม" }, { href: "/costs", label: "ต้นทุน" }, { href: "/more", label: "ข้อมูลการปลูก" }]}
+    relatedLinks={[{ href: "/harvests", label: "เก็บเกี่ยว" }, { href: "/tasks", label: "งาน" }, { href: "/activities", label: "กิจกรรม" }, { href: "/costs", label: "ต้นทุน" }, { href: "/more", label: "ข้อมูลการปลูก" }]}
     unavailable={!varieties.length || !activePlots.length ? "เพิ่มสายพันธุ์และพื้นที่ปลูกที่เปิดใช้งานก่อนสร้างรอบปลูก" : undefined}
     defaults={{ varietyId: "", plotId: "", plannedOn: bangkokDate(), sownOn: "", transplantedOn: "", expectedHarvestOverride: "", closedOn: "" }}
     fields={[

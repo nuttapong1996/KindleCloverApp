@@ -32,3 +32,15 @@ export const checkoutSchema = z.strictObject({
     expectedPrice: decimal(10, 6),
   })).min(1).max(200).refine(items => new Set(items.map(item => item.productId)).size === items.length, "SKU ซ้ำในตะกร้า"),
 }).refine(value => value.method === "CASH" ? value.tenderedAmount !== null : value.tenderedAmount === null, { path: ["tenderedAmount"], message: "ตรวจจำนวนเงินสดรับ" });
+
+export const harvestSchema = z.strictObject({
+  requestId: uuid, cycleId: uuid, onDate: date, usableKg: decimal(9, 3), lostKg: decimal(9, 3),
+}).refine(value => value.usableKg !== "0" || value.lostKg !== "0", { path: ["usableKg"], message: "น้ำหนักรวมต้องมากกว่า 0" });
+
+const dueLocal = z.string().regex(/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/, "ระบุวันและเวลา").refine(value => {
+  try { dateOnly(value.slice(0, 10)); return true; } catch { return false; }
+}, "วันที่ไม่ถูกต้อง");
+const optionalUuid = z.union([uuid, z.literal(""), z.null()]).transform(value => value || null).default(null);
+const taskFields = { title: z.string().trim().min(1).max(250), cycleId: optionalUuid, assigneeId: optionalUuid, dueLocal, done: z.boolean().default(false) };
+export const taskSchema = z.strictObject(taskFields);
+export const createTaskSchema = z.strictObject({ ...taskFields, requestId: uuid });
