@@ -1,4 +1,4 @@
-import { catalogIdSchema, harvestSchema } from "@kindle-clover/validation";
+import { catalogIdSchema, harvestSchema, reportRangeSchema } from "@kindle-clover/validation";
 import { CatalogError } from "@kindle-clover/shared/catalog";
 import { bangkokDate, dateOnly, dateString } from "@kindle-clover/shared/dates";
 import { Prisma, type PrismaClient } from "../generated/client.ts";
@@ -22,11 +22,13 @@ export function farmHarvests(db: PrismaClient, now = () => new Date()) {
     async list() {
       return (await db.harvest.findMany({ include, orderBy: [{ onDate: "desc" }, { createdAt: "desc" }, { id: "asc" }] })).map(dto);
     },
-    async summary() {
+    async summary(input?: unknown) {
+      const range = input === undefined ? undefined : parseCatalogInput(reportRangeSchema, input);
+      const onDate = range ? { gte: dateOnly(range.from), lte: dateOnly(range.to) } : undefined;
       const cycles = await db.cycle.findMany({ include: { variety: true, plot: true }, orderBy: [{ plannedOn: "desc" }, { id: "asc" }] });
       const [costs, harvests] = await Promise.all([
-        db.farmCost.groupBy({ by: ["cycleId"], _sum: { amountThb: true } }),
-        db.harvest.groupBy({ by: ["cycleId"], _sum: { usableKg: true, lostKg: true } }),
+        db.farmCost.groupBy({ by: ["cycleId"], where: { onDate }, _sum: { amountThb: true } }),
+        db.harvest.groupBy({ by: ["cycleId"], where: { onDate }, _sum: { usableKg: true, lostKg: true } }),
       ]);
       const costByCycle = new Map(costs.map(row => [row.cycleId, row._sum.amountThb]));
       const harvestByCycle = new Map(harvests.map(row => [row.cycleId, row._sum]));
