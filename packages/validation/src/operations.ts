@@ -44,3 +44,13 @@ const optionalUuid = z.union([uuid, z.literal(""), z.null()]).transform(value =>
 const taskFields = { title: z.string().trim().min(1).max(250), cycleId: optionalUuid, assigneeId: optionalUuid, dueLocal, done: z.boolean().default(false) };
 export const taskSchema = z.strictObject(taskFields);
 export const createTaskSchema = z.strictObject({ ...taskFields, requestId: uuid });
+export const voidSchema = z.strictObject({
+  requestId: uuid, reason: z.string().trim().min(1).max(500), refundConfirmed: z.literal(true),
+});
+export const salesFilterSchema = z.strictObject({
+  page: z.coerce.number().int().min(1).max(1000000).default(1),
+  from: z.union([date, z.literal("")]).default(""),
+  to: z.union([date, z.literal("")]).default(""),
+  status: z.enum(["", "PAID", "VOIDED"]).default(""),
+  query: z.string().trim().max(120).default(""),
+}).refine(data => !data.from || !data.to || data.from <= data.to, { path: ["to"], message: "ช่วงวันที่ไม่ถูกต้อง" });

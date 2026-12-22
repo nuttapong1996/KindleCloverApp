@@ -16,13 +16,14 @@ const posNavigation = [
   { label: "หน้าหลัก", href: "/", icon: House, available: true },
   { label: "ขาย", href: "/sales/new", icon: ShoppingCart, available: true },
   { label: "สินค้า", href: "/products", icon: Package, available: true },
-  { label: "ประวัติ", href: "/sales", icon: History, available: false },
+  { label: "ประวัติ", href: "/sales", icon: History, available: true },
   { label: "เพิ่มเติม", href: "/more", icon: Ellipsis, available: true },
 ];
 
 export function AppNavigation({ application }: { application: Application }) {
   const path = usePathname();
   const current = application === "farm" && (path === "/varieties" || path === "/plots" || path === "/activities" || path === "/costs") ? "/more" :
+    application === "pos" && path.startsWith("/sales/") && path !== "/sales/new" ? "/sales" :
     application === "pos" && (path === "/categories" || path.startsWith("/inventory")) ? "/products" : path;
   const entries = application === "farm" ? farmNavigation : posNavigation;
   return (

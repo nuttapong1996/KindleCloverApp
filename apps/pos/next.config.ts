@@ -14,7 +14,7 @@ export default function config(phase: string): NextConfig {
       : undefined,
     async headers() {
       const noStore = [{ key: "Cache-Control", value: "private, no-store" }];
-      return ["/", "/login", "/more", "/products", "/categories", "/inventory/:path*", "/channels", "/sales/:path*", "/api/:path*"].map(source => ({ source, headers: noStore }));
+      return ["/", "/login", "/more", "/products", "/categories", "/inventory/:path*", "/channels", "/sales", "/sales/:path*", "/api/:path*"].map(source => ({ source, headers: noStore }));
     },
     transpilePackages: ["@kindle-clover/shared", "@kindle-clover/ui", "@kindle-clover/validation", "@kindle-clover/auth", "@kindle-clover/database", "@kindle-clover/pwa"],
   };
