@@ -25,6 +25,14 @@
     "auth:provision": "npm run provision -w @kindle-clover/auth --",
     "test:pwa": "npm run test -w @kindle-clover/pwa"
   },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    },
+    "prisma": {
+      "mysql2": "3.25.0"
+    }
+  },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4.3.3",
     "@types/node": "26.6.12",
@@ -33,5 +41,11 @@
     "eslint": "9.39.5",
     "eslint-config-next": "16.5.3",
     "typescript": "5.9.3"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true,
+    "prisma@7.10.1": true
   }
 }
