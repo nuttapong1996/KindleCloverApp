@@ -1,0 +1,26 @@
+{
+  "name": "@kindle-clover/farm",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "typecheck": "next typegen && tsc --noEmit",
+    "prebuild": "npm run build:css -w @kindle-clover/ui"
+  },
+  "dependencies": {
+    "@kindle-clover/shared": "0.1.0",
+    "@kindle-clover/ui": "0.1.0",
+    "@kindle-clover/validation": "0.1.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.3",
+    "@kindle-clover/auth": "0.1.0",
+    "next-auth": "5.0.0-beta.32",
+    "dotenv": "17.4.2",
+    "@kindle-clover/database": "0.1.0",
+    "@kindle-clover/pwa": "0.1.0"
+  }
+}

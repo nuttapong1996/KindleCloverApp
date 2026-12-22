@@ -1,0 +1,153 @@
+name: kindle-clover-prod
+
+x-production-app: &production-app
+  restart: unless-stopped
+  init: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  depends_on:
+    postgres:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+  networks: [database, tunnel]
+  healthcheck:
+    test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+    start_period: 20s
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: kindle_clover
+      POSTGRES_USER: kindle_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Set POSTGRES_ADMIN_PASSWORD}
+      MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?Set MIGRATOR_PASSWORD}
+      FARM_DB_PASSWORD: ${FARM_DB_PASSWORD:?Set FARM_DB_PASSWORD}
+      POS_DB_PASSWORD: ${POS_DB_PASSWORD:?Set POS_DB_PASSWORD}
+      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?Set BACKUP_DB_PASSWORD}
+      TZ: Asia/Bangkok
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./docker/init-production.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [database]
+  migrate:
+    image: kindle-clover-migration:prod
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: migration
+    restart: "no"
+    environment:
+      DATABASE_URL: ${MIGRATION_DATABASE_URL:?Set MIGRATION_DATABASE_URL}
+      GRANT_RUNTIME_ROLES: "true"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [database]
+  farm-app:
+    <<: *production-app
+    image: kindle-clover-farm:prod
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: app
+      args:
+        APP: farm
+    environment:
+      DATABASE_URL: ${FARM_DATABASE_URL:?Set FARM_DATABASE_URL}
+      FARM_AUTH_SECRET: ${FARM_AUTH_SECRET:?Set FARM_AUTH_SECRET}
+      FARM_AUTH_URL: ${FARM_AUTH_URL:?Set FARM_AUTH_URL}
+      TZ: Asia/Bangkok
+  pos-app:
+    <<: *production-app
+    image: kindle-clover-pos:prod
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: app
+      args:
+        APP: pos
+    environment:
+      DATABASE_URL: ${POS_DATABASE_URL:?Set POS_DATABASE_URL}
+      POS_AUTH_SECRET: ${POS_AUTH_SECRET:?Set POS_AUTH_SECRET}
+      POS_AUTH_URL: ${POS_AUTH_URL:?Set POS_AUTH_URL}
+      TZ: Asia/Bangkok
+  backup:
+    image: postgres:17-alpine
+    profiles: [ops]
+    entrypoint: [sh, /scripts/backup.sh]
+    restart: "no"
+    environment:
+      PGHOST: postgres
+      PGDATABASE: kindle_clover
+      PGUSER: kindle_backup
+      PGPASSWORD: ${BACKUP_DB_PASSWORD:?Set BACKUP_DB_PASSWORD}
+    volumes:
+      - type: bind
+        source: ${BACKUP_DIR:?Set BACKUP_DIR}
+        target: /backups
+        bind:
+          create_host_path: false
+      - ./docker/backup.sh:/scripts/backup.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks: [database]
+  restore-db:
+    image: postgres:17-alpine
+    profiles: [restore]
+    environment:
+      POSTGRES_DB: kindle_restore_test
+      POSTGRES_USER: restore_test
+      POSTGRES_PASSWORD: ${RESTORE_TEST_PASSWORD:-}
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [restore]
+  restore-test:
+    image: postgres:17-alpine
+    profiles: [restore]
+    entrypoint: [sh, /scripts/restore-test.sh]
+    restart: "no"
+    environment:
+      PGHOST: restore-db
+      PGDATABASE: kindle_restore_test
+      PGUSER: restore_test
+      PGPASSWORD: ${RESTORE_TEST_PASSWORD:-}
+    volumes:
+      - type: bind
+        source: ${BACKUP_DIR:?Set BACKUP_DIR}
+        target: /backups
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./docker/restore-test.sh:/scripts/restore-test.sh:ro
+    depends_on:
+      restore-db:
+        condition: service_healthy
+    networks: [restore]
+
+volumes:
+  postgres_data:
+networks:
+  database:
+    internal: true
+  tunnel:
+    external: true
+    name: ${CLOVER_TUNNEL_NETWORK:?Set CLOVER_TUNNEL_NETWORK}
+  restore:
+    internal: true

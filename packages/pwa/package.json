@@ -1,0 +1,24 @@
+{
+  "name": "@kindle-clover/pwa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./manifest": "./src/manifest.ts",
+    "./worker": "./src/worker.ts",
+    "./offline": "./src/offline.ts",
+    "./client": "./src/client.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@kindle-clover/shared": "0.1.0",
+    "next": "16.5.3",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "tsx": "4.23.16"
+  }
+}

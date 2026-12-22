@@ -1,0 +1,14 @@
+{
+  "name": "@kindle-clover/validation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "4.6.7",
+    "@kindle-clover/shared": "0.1.0"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "name": "@kindle-clover/auth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./password": "./src/password.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test tests/*.test.ts",
+    "provision": "tsx src/provision.ts"
+  },
+  "dependencies": {
+    "@kindle-clover/database": "0.1.0",
+    "@kindle-clover/shared": "0.1.0",
+    "@kindle-clover/validation": "0.1.0",
+    "dotenv": "17.4.2",
+    "next": "16.5.3",
+    "next-auth": "5.0.0-beta.32",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@auth/core": "^0.41.3",
+    "@electric-sql/pglite": "0.4.3",
+    "tsx": "4.23.16"
+  }
+}

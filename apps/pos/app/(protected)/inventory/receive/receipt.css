@@ -1,0 +1,4 @@
+.receipt-lines { display: grid; gap: 14px; margin: 24px 0 16px; }
+.receipt-line { border: 1px solid var(--border); border-radius: 12px; padding: 14px; min-width: 0; background: #faf9f6; }
+.receipt-line .editor-heading { margin-bottom: 8px; }
+.receipt-line .editor-heading h2 { font-size: 16px; }
