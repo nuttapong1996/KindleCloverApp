@@ -117,7 +117,7 @@ npm run build
 
 ## สถานะ
 
-Foundation มี Next.js App Router ทั้งสองแอป Shared Packages, schema, migrations, seed, Auth.js, Compose development/production, PWA และ backup/restore scripts แล้ว โมดูล Farm รองรับข้อมูลหลัก รอบปลูก กิจกรรม ต้นทุน เก็บเกี่ยวและงานตามปฏิทิน ส่วน POS รองรับข้อมูลหลัก รับเข้า/คงเหลือ ช่องทางขาย Checkout และประวัติ/ยกเลิกบิลแบบคืนสต๊อก ผ่าน typecheck, lint, automated tests และ production build ทั้งสองแอป เพิ่ม stock adjustment, รายรับรายจ่าย, dashboard/report และ Discord worker แล้ว เพิ่ม Farm → POS Transfer, Bakery Recipe & Costing, CSV และ Discord daily summary แล้ว ทดสอบ production images ARM64/AMD64 ทั้งชุดล่าสุด 7 migrations, concurrency, สิทธิ์ฐานข้อมูลจริง, backup/restore ข้ามสถาปัตยกรรมตรงกัน 31 ตาราง และ flow ทั้งสองแอปผ่าน Chrome HTTPS local แล้ว ยังรอ webhook จริง, PWA บน iPhone จริงและ deployment ผ่าน Cloudflare Tunnel บน Mini PC ดูความคืบหน้าใน [chapter.md](chapter.md)
+Foundation มี Next.js App Router ทั้งสองแอป Shared Packages, schema, migrations, seed, Auth.js, Compose development/production, PWA แล้ว โมดูล Farm รองรับข้อมูลหลัก รอบปลูก กิจกรรม ต้นทุน เก็บเกี่ยวและงานตามปฏิทิน ส่วน POS รองรับข้อมูลหลัก รับเข้า/คงเหลือ ช่องทางขาย Checkout และประวัติ/ยกเลิกบิลแบบคืนสต๊อก ผ่าน typecheck, lint, automated tests และ production build ทั้งสองแอป เพิ่ม stock adjustment, รายรับรายจ่าย, dashboard/report และ Discord worker แล้ว เพิ่ม Farm → POS Transfer, Bakery Recipe & Costing, CSV และ Discord daily summary แล้ว ทดสอบ production images ARM64/AMD64 ทั้งชุดล่าสุด 7 migrations, concurrency, สิทธิ์ฐานข้อมูลจริง, flow ทั้งสองแอปผ่าน Chrome HTTPS local แล้ว ยังรอ webhook จริง, PWA บน iPhone จริงและ deployment ผ่าน Cloudflare Tunnel บน Mini PC ดูความคืบหน้าใน [chapter.md](chapter.md)
 
 ## Docker Development
 
@@ -131,9 +131,9 @@ Farm เปิดที่ `http://localhost:3000` และ POS เปิดท
 
 สำหรับรัน Seed ใน container พัฒนา ตั้ง `DEMO_SEED=true` แล้วใช้ `docker compose --profile apps run --rm migrate npm run db:seed` สามารถใช้ CLI จัดการบัญชีผ่าน migration image โดยเปลี่ยนคำสั่ง `npm run auth:provision -- ...` ในส่วน Authentication เป็น `docker compose --profile apps run --rm -T migrate npm run auth:provision -- ...`
 
-## Docker Deployment และ Backup
+## Docker Deployment
 
-รายละเอียดสำหรับ Mini PC, Xpenology และ Cloudflare Tunnel อยู่ใน [docker/README.md](docker/README.md) ใช้ `compose.deploy.yaml` แยกจาก Compose พัฒนา โดย PostgreSQL ไม่มี published port และข้อมูลอยู่ใน volume ของโปรเจกต์ Production
+รายละเอียดสำหรับ Mini PC, Xpenology และ Cloudflare Tunnel อยู่ใน [docker/README.md](docker/README.md) ใช้ `compose.deploy.yaml` แยกจาก Compose พัฒนา โดย PostgreSQL ไม่มี published port และข้อมูลอยู่ในตำแหน่งถาวรที่กำหนดด้วย `POSTGRES_DATA_SOURCE`
 
 ## PWA Installation
 

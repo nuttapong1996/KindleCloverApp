@@ -15,9 +15,9 @@
 | C | Mini PC | รับไฟล์ release → เตรียม runtime → โหลด images → deploy | 6–11 |
 | D | Cloudflare | ตั้ง HTTPS hostnames และ Access | 12 |
 | E | Mini PC / iPhone | ตรวจบัญชี สิทธิ์ ธุรกรรม และเปิดใช้ | 13–14 |
-| F | หลังเปิดใช้ | Backup/restore ตรวจสุขภาพระบบ และอัปเกรด | 15–18 |
+| F | หลังเปิดใช้ | อัปเกรดและตรวจสุขภาพระบบ | 15–16 |
 
-> **สถานะปัจจุบัน:** รุ่นล่าสุดผ่าน automated tests 69/69, Docker ARM64/AMD64, migration 7 รายการ และ backup/restore ข้ามสถาปัตยกรรมตรงกันครบ 31 ตารางในชุดทดสอบบน Mac แล้ว ยังต้องตรวจเครื่อง Mini PC จริง, HTTPS domain, iPhone จริง และ Discord webhook จริงก่อนเปิดบริการ
+> **สถานะปัจจุบัน:** automated tests ล่าสุดผ่าน 68/68 และยืนยัน PostgreSQL 17 เริ่มจาก host directory ได้บน Mac รุ่นอ้างอิงก่อนหน้าผ่าน Docker ARM64/AMD64 และ migration 7 รายการ ยังต้องตรวจเครื่อง Mini PC จริง, HTTPS domain, iPhone จริง และ Discord webhook จริงก่อนเปิดบริการ
 
 **รูปแบบการปล่อยรุ่น:** Mac สร้าง Farm, POS, migration เป็น linux/amd64 พร้อมรวม PostgreSQL image และไฟล์ deploy เป็น release bundle เดียว ส่งผ่าน LAN ไป Mini PC โหลดด้วย Docker แล้วเลือก deploy ผ่าน Terminal หรือ Portainer Docker Standalone
 
@@ -34,18 +34,18 @@
 - Next.js standalone build แยก Farm/POS; container รันด้วยผู้ใช้ node และมี health check
 - Prisma migration แบบ one-shot ใช้ role เจ้าของฐานข้อมูลเฉพาะงาน migration
 - Auth.js, session 8 ชั่วโมง, Secure/HttpOnly cookies เมื่อใช้ HTTPS, ตรวจ session และ origin สำหรับการเขียน
-- แยก DB role ของ Farm, POS, migration และ backup; transaction และ request ID สำหรับธุรกรรมสำคัญ
-- มี audit ของธุรกรรม, history, CSV, worker แจ้งเตือน และสคริปต์ backup/restore
+- แยก DB role ของ Farm, POS และ migration; transaction และ request ID สำหรับธุรกรรมสำคัญ
+- มี audit ของธุรกรรม, history, CSV, worker แจ้งเตือน
 
 ### สิ่งที่ต้องตัดสินใจก่อนเปิดใช้จริง
 
 | ประเด็น | การดำเนินการ |
 |---|---|
 | สิทธิ์พนักงาน | ปัจจุบัน OWNER/MEMBER เป็นข้อมูลบทบาทในบัญชี แต่ business API ใช้ session เป็นหลัก ให้ถือว่าบัญชี active มีสิทธิ์ใช้งานธุรกิจร่วมกัน หากต้องแยกสิทธิ์การคืนบิล ปรับสต๊อก หรือดูการเงิน ต้องเพิ่ม RBAC ฝั่ง server และ test ก่อนเปิดให้พนักงานกลุ่มนั้นใช้ |
-| ข้อมูลจริง | กำหนด SKU, แปลงปลูก, ต้นทุนตั้งต้น และบัญชีจริง ห้ามนำ seed หรือ backup fixture ไปใช้เป็นฐานจริง |
+| ข้อมูลจริง | กำหนด SKU, แปลงปลูก, ต้นทุนตั้งต้น และบัญชีจริง ห้ามนำ seed หรือข้อมูล fixture ไปใช้เป็นฐานจริง |
 | ความปลอดภัย | ทบทวน dependency, secret, การเข้าถึง Cloudflare Access, HTTPS และ no-store ของข้อมูลส่วนตัว |
 | การใช้งาน | ตรวจ PWA บน iPhone จริงและ workflow ที่ธุรกิจใช้ ตรวจข้อจำกัดการทำงานออนไลน์และรายงานเพื่อบริหารภายใน |
-| การปฏิบัติการ | กำหนดผู้ดูแลระบบ รอบ backup, ขั้นตอนกู้คืน, ผู้รับแจ้งเหตุ และช่วงเวลาบำรุงรักษา |
+| การปฏิบัติการ | กำหนดผู้ดูแลระบบ ผู้รับแจ้งเหตุ และช่วงเวลาบำรุงรักษา |
 
 > หากต้องแบ่งสิทธิ์ตามบทบาทหรือรองรับการขายออฟไลน์ ให้ทำการพัฒนาและตรวจ regression ก่อน release ที่เกี่ยวข้อง ระบบปัจจุบันเหมาะกับกลุ่มผู้ใช้ที่ได้รับอนุญาตและไว้วางใจร่วมกัน
 
@@ -84,14 +84,14 @@ git diff --check
 git status --short
 ~~~
 
-เกณฑ์ผ่านของรุ่นอ้างอิงคือ 69 tests ผ่าน ไม่มีข้ามเมื่อเปิด PostgreSQL test จริง, lint/typecheck/build ผ่าน และ npm audit ไม่มีช่องโหว่ในรอบตรวจล่าสุด การตรวจ dependency ต้องทำซ้ำในวันปล่อยรุ่น
+เกณฑ์ผ่านของรุ่นปัจจุบันคือ 68 tests ผ่าน ไม่มีข้ามเมื่อเปิด PostgreSQL test จริง, lint/typecheck/build ผ่าน และ npm audit ไม่มีช่องโหว่ในรอบตรวจล่าสุด การตรวจ dependency ต้องทำซ้ำในวันปล่อยรุ่น
 
 ### เตรียม commit ที่จะ deploy
 
 - เก็บ migration ที่เคย deploy แล้วไว้ตามเดิม หากแก้ schema ให้เพิ่ม migration ใหม่
 - ตรวจ commit ที่มีการเปลี่ยน schema, API, สต๊อก, รายงาน และสิทธิ์การเข้าถึง
 - จด full commit SHA, รายการ migration และผลทดสอบไว้เป็น release record; push commit ที่ตรวจแล้วขึ้น GitHub
-- ไม่เก็บ .env, .env.deploy, token, รหัสผ่าน, ไฟล์ backup หรือข้อมูลจริงใน Git และ build context
+- ไม่เก็บ .env, .env.deploy, token, รหัสผ่าน, ข้อมูลจริงใน Git และ build context
 
 Production ใช้ prisma migrate deploy ผ่าน container migrate ของโครงการ ส่วน migrate dev, db push และ migration reset ใช้เฉพาะงานพัฒนาที่ควบคุมได้ [Prisma CLI v7 migrate deploy](https://www.prisma.io/docs/cli/v7/migrate/deploy)
 
@@ -99,7 +99,7 @@ Production ใช้ prisma migrate deploy ผ่าน container migrate ขอ
 
 ## B1. เข้าใจโครงสร้าง Production
 
-Mini PC ทำหน้าที่รัน Docker Compose project ชื่อ kindle-clover-prod โดยใช้ PostgreSQL volume ถาวร
+Mini PC ทำหน้าที่รัน Docker Compose project ชื่อ kindle-clover-prod โดยจัดเก็บข้อมูล PostgreSQL แบบถาวรในโฟลเดอร์ของ NAS
 
 ~~~text
 iPhone / Browser
@@ -113,28 +113,26 @@ farm-app:3000         pos-app:3000
    |                      |
    +---- internal database network ----+
                   postgres:5432
-                postgres_data volume
-                 /           \
-            migrate       backup -> external disk
+                postgres-data folder
+                         |
+                      migrate
 ~~~
 
 Worker เข้าถึง DB ผ่าน role ของแต่ละแอป และมี network สำหรับ HTTPS ขาออกเพื่อส่ง Discord ไม่มีการ publish port PostgreSQL หรือ app port สู่ภายนอกใน compose.deploy.yaml
 
 | Service / image | หน้าที่ |
 |---|---|
-| postgres / kindle-clover-postgres:<SHA> | PostgreSQL 17, persistent named volume |
+| postgres / kindle-clover-postgres:<SHA> | PostgreSQL 17, ที่เก็บข้อมูลถาวร |
 | migrate / kindle-clover-migration:<SHA> | schema migration, grant-runtime, CLI บัญชี |
 | farm-app / kindle-clover-farm:<SHA> | Farm production standalone |
 | pos-app / kindle-clover-pos:<SHA> | POS production standalone |
 | worker / migration image | Discord worker (profile notifications) |
-| backup / PostgreSQL image | archive ผ่าน read-only role (profile ops) |
-| restore-db + restore-test | ทดสอบกู้คืนบน tmpfs แยก (profile restore) |
 
 ### โครงสร้างไฟล์ที่ใช้จริง
 
 - Mac: compose.deploy.yaml, docker/Dockerfile และ docker/prepare-release.sh ใช้สร้าง release bundle
 - Mini PC: compose.release.yaml (สร้างจาก compose.deploy.yaml) ระบุ image ตาม release SHA และ pull_policy: never
-- Mini PC: docker/init-production.sh, backup.sh, restore-test.sh สำหรับ bind mounts บน host
+- Mini PC: docker/init-production.sh สำหรับ bind mount บน host
 - Migration, grant-runtime.sql และโค้ดแอปอยู่ใน image ที่สร้างจาก Mac
 
 อ่านเพิ่มเติม [Docker Compose ใน production](https://docs.docker.com/compose/how-tos/production/) · [Networking in Compose](https://docs.docker.com/compose/how-tos/networking/)
@@ -172,9 +170,9 @@ ls -lah "$HOME/Dev/kindle-releases/$release"
 
 Bundle อยู่ที่ ~/Dev/kindle-releases/<full-commit-SHA>/ มีไฟล์ครบตาม C1 ภายในมี release-sha.txt ซึ่งเป็นไฟล์ข้อความที่สคริปต์สร้างให้ มี full Git commit SHA ของ image รุ่นนี้อยู่หนึ่งบรรทัด เก็บไฟล์ไว้ใน bundle เพื่อใช้ตรวจสอบตอนโหลด image ใน C4
 
-ตัวสคริปต์จะไม่เขียนทับ release ที่สร้างเสร็จแล้ว เก็บ archive เดิมไว้สำหรับ rollback/recovery
+สคริปต์เก็บแต่ละรุ่นไว้ในโฟลเดอร์ SHA ของตัวเอง ใช้ bundle ที่สร้างจาก commit ซึ่งมีการปรับ storage และ Compose ล่าสุด
 
-เมื่อสร้าง bundle สำเร็จแล้ว ให้สร้างโฟลเดอร์และโอนไฟล์ไป Mini PC ตาม C1 ก่อน จากนั้นเตรียม network/backup ใน C2 สร้าง .env.deploy ใน C3 และโหลด image ใน C4
+เมื่อสร้าง bundle สำเร็จแล้ว ให้สร้างโฟลเดอร์และโอนไฟล์ไป Mini PC ตาม C1 ก่อน จากนั้นเตรียม network และโฟลเดอร์ฐานข้อมูลใน C2 สร้าง .env.deploy ใน C3 และโหลด image ใน C4
 
 [Buildx build](https://docs.docker.com/reference/cli/docker/buildx/build/) · [Image save](https://docs.docker.com/reference/cli/docker/image/save/)
 
@@ -226,17 +224,15 @@ scp -r "$HOME/Dev/kindle-releases/$release" \
       .env.deploy.example
       docker/
         init-production.sh
-        backup.sh
-        restore-test.sh
 ~~~
 
 ตรวจไฟล์ใน File Station หรือใช้ ls -la ในโฟลเดอร์ SHA และ docker/ ภายใน ไฟล์ใน bundle มาจาก Mac ทั้งหมด เมื่อครบแล้วไป C2 จากนั้นสร้าง .env.deploy ใน C3 และสร้าง current-release หลัง deploy ผ่าน C5/C6
 
 <!-- pagebreak -->
 
-## C2. เตรียม Runtime Network และพื้นที่ Backup
+## C2. เตรียม Network และที่เก็บฐานข้อมูล
 
-เมื่อมีไฟล์ release ครบตาม C1 แล้ว ให้เตรียม network และ backup ก่อนสร้าง .env.deploy ใน C3
+เมื่อมีไฟล์ release ครบตาม C1 แล้ว ให้เตรียม network และโฟลเดอร์ฐานข้อมูลก่อนสร้าง .env.deploy ใน C3
 
 โปรเจกต์ต้องเข้าถึง cloudflared เดิมผ่าน external Docker network ที่ใช้ร่วมกันเท่านั้น ให้ใช้เครือข่ายที่มีอยู่และเหมาะกับ Cloudflare Tunnel หรือสร้าง bridge network เฉพาะเมื่อจำเป็น
 
@@ -256,27 +252,26 @@ docker network connect kindle-clover-tunnel cloudflared-existing
 
 ใน Portainer ตรวจหรือสร้าง bridge network ได้จาก Networks และเชื่อม cloudflared ที่ Containers → container เดิม → Connected networks หากใช้ Terminal ให้ใช้คำสั่ง connect เฉพาะ container ที่ยังไม่ได้เชื่อม ตรวจจาก docker network inspect หลังดำเนินการ ไม่ต้องเชื่อม cloudflared เข้ากับ internal database network หลีกเลี่ยงการให้หลาย stack ที่มีชื่อ service farm-app/pos-app ซ้ำกันอยู่บน network เดียวกับ tunnel
 
-### เตรียมพื้นที่ backup แยกจากฐานข้อมูล
+### สร้างโฟลเดอร์เก็บ PostgreSQL บน NAS
 
-ตัวอย่าง /volumeUSB1/usbshare/kindle-backups เป็นเพียงตัวอย่าง ต้องตรวจชื่อ mount และพื้นที่จริงก่อน ห้ามสร้าง path บน volume ระบบโดยเข้าใจผิดว่าเป็น USB disk ที่ยังไม่ได้ mount
+สำหรับการติดตั้งใหม่ กำหนดที่เก็บฐานข้อมูลให้อยู่ใน shared folder docker ของ NAS เพื่อให้ Hyper Backup ครอบคลุมไฟล์ฐานข้อมูลด้วย
 
 ~~~sh
-df -h
-ls -ld /volumeUSB1/usbshare
-mkdir -p /volumeUSB1/usbshare/kindle-backups
-chmod 700 /volumeUSB1/usbshare/kindle-backups
-ls -ld /volumeUSB1/usbshare/kindle-backups
+mkdir -p /volume1/docker/KindleCloverApp/postgres-data
+ls -ld /volume1/docker/KindleCloverApp/postgres-data
 ~~~
 
-ดำเนินการเมื่อยืนยันว่า path เป็นสื่อจัดเก็บที่ต้องการและบัญชีดำเนินการมีสิทธิ์ ควรมีสำเนาอีกชุดนอกเครื่องหรือสื่อถอดเก็บ หาก USB mount หาย ให้ตรวจ mount ก่อนรัน backup เพราะ bind path ที่ชี้ผิดอาจทำให้ข้อมูลอยู่บน disk เดียวกับฐานจริง
+สำหรับระบบที่เคย deploy ด้วย named volume เดิม ให้คง POSTGRES_DATA_SOURCE=postgres_data เพื่อใช้ฐานข้อมูลเดิม การย้ายไปยังโฟลเดอร์ใหม่ต้องย้ายข้อมูลจาก volume เดิมก่อน
 
-[Docker Compose — networks และ service name](https://docs.docker.com/compose/how-tos/networking/)
+**Hyper Backup:** ให้ตรวจว่า task ของ NAS ครอบคลุม postgres-data และ .env.deploy การสำรองระดับไฟล์ของ PostgreSQL ต้องหยุดฐานข้อมูลระหว่างสำรอง หรือใช้ snapshot ที่สอดคล้องกันทั้งฐานข้อมูล ตามเอกสาร PostgreSQL
+
+[Synology: Hyper Backup Docker mapped folders](https://kb.synology.com/en-my/DSM/tutorial/How_do_I_back_up_Docker_containers) · [PostgreSQL 17: file-system backup](https://www.postgresql.org/docs/17/backup-file.html)
 
 <!-- pagebreak -->
 
-## C3. กำหนด Environment สำหรับ Runtime
+## C3. สร้างไฟล์ .env.deploy
 
-หลัง C1 และ C2 เสร็จ บน Mini PC ใช้ชุดคำสั่งนี้สร้างไฟล์ /volume1/docker/KindleCloverApp/.env.deploy เพื่อใช้ทั้ง Terminal และ Portainer ตั้ง domain, network และ backup path จริงก่อนรัน
+บน Mini PC เปิด Terminal แล้วคัดลอกชุดคำสั่งทั้งหมดตั้งแต่ ( จนถึง ) ไปรัน ระบบจะถาม HTTPS domain ของ Farm และ POS ให้กรอก domain จริงตามตัวอย่าง เช่น https://farm.yourdomain.com และกด Enter ทีละรายการ
 
 ~~~sh
 (
@@ -285,33 +280,30 @@ cd /volume1/docker/KindleCloverApp
 umask 077
 test ! -e .env.deploy || { echo 'env already exists'; exit 1; }
 
-farm_origin=https://farm.example.com
-pos_origin=https://pos.example.com
-tunnel_net=kindle-clover-tunnel
-backup_dir=/volumeUSB1/usbshare/kindle-backups
-
-if [ "$farm_origin" = https://farm.example.com ] ||
-   [ "$pos_origin" = https://pos.example.com ]; then
-  echo "Set the real HTTPS domains first"; exit 1
-fi
-test -d "$backup_dir"
+printf 'Farm HTTPS URL: '
+IFS= read -r farm_origin
+printf 'POS HTTPS URL: '
+IFS= read -r pos_origin
+printf 'Docker tunnel network [kindle-clover-tunnel]: '
+IFS= read -r tunnel_net
+tunnel_net=${tunnel_net:-kindle-clover-tunnel}
+case "$farm_origin" in https://?*) ;; *) echo 'Invalid Farm URL'; exit 1;; esac
+case "$pos_origin" in https://?*) ;; *) echo 'Invalid POS URL'; exit 1;; esac
 docker network inspect "$tunnel_net" >/dev/null
+test -d postgres-data
 
 admin_pw=$(openssl rand -hex 32)
 migrate_pw=$(openssl rand -hex 32)
 farm_pw=$(openssl rand -hex 32)
 pos_pw=$(openssl rand -hex 32)
-backup_pw=$(openssl rand -hex 32)
 farm_secret=$(openssl rand -hex 32)
 pos_secret=$(openssl rand -hex 32)
-restore_pw=$(openssl rand -hex 32)
 
 cat > .env.deploy <<EOF
 POSTGRES_ADMIN_PASSWORD=$admin_pw
 MIGRATOR_PASSWORD=$migrate_pw
 FARM_DB_PASSWORD=$farm_pw
 POS_DB_PASSWORD=$pos_pw
-BACKUP_DB_PASSWORD=$backup_pw
 MIGRATION_DATABASE_URL=postgresql://kindle_migrator:$migrate_pw@postgres:5432/kindle_clover
 FARM_DATABASE_URL=postgresql://kindle_farm:$farm_pw@postgres:5432/kindle_clover
 POS_DATABASE_URL=postgresql://kindle_pos:$pos_pw@postgres:5432/kindle_clover
@@ -321,17 +313,17 @@ FARM_AUTH_URL=$farm_origin
 POS_AUTH_URL=$pos_origin
 CLOVER_TUNNEL_NETWORK=$tunnel_net
 RELEASE_ROOT=/volume1/docker/kindle-releases
-BACKUP_DIR=$backup_dir
-RESTORE_TEST_PASSWORD=$restore_pw
+POSTGRES_DATA_SOURCE=/volume1/docker/KindleCloverApp/postgres-data
 FARM_DISCORD_WEBHOOK_URL=
 POS_DISCORD_WEBHOOK_URL=
 DISCORD_DAILY_SUMMARY_TIME=
 EOF
 chmod 600 .env.deploy
+ls -l .env.deploy
 )
 ~~~
 
-RELEASE_ROOT ต้องตรงกับตำแหน่ง bundle บน Mini PC ทั้งสองวิธี หากมี .env.deploy เดิม ให้เพิ่ม RELEASE_ROOT โดยคงรหัสผ่านเดิม ตรวจไฟล์ด้วย ls -la /volume1/docker/KindleCloverApp แล้วไป C4
+กด Enter เพื่อใช้ชื่อ network ตามตัวอย่าง หรือกรอกชื่อจริงจาก C2 หากมี .env.deploy เดิม ให้คงรหัสผ่านและแหล่งเก็บข้อมูลเดิมไว้ ตั้ง HTTPS origin โดยไม่มี path และเก็บ secret อย่างจำกัดสิทธิ์
 
 <!-- pagebreak -->
 
@@ -342,7 +334,7 @@ RELEASE_ROOT ต้องตรงกับตำแหน่ง bundle บน M
 | รายการ | ขั้นที่ทำ |
 |---|---|
 | โฟลเดอร์และ Release Bundle จาก Mac | C1 |
-| Docker network ของ Cloudflare และพื้นที่ backup | C2 |
+| Docker network ของ Cloudflare และโฟลเดอร์ postgres-data | C2 |
 | ไฟล์ /volume1/docker/KindleCloverApp/.env.deploy | C3 |
 
 เมื่อครบแล้ว โครงสร้างก่อน Deploy ครั้งแรกจะเป็นดังนี้
@@ -351,6 +343,7 @@ RELEASE_ROOT ต้องตรงกับตำแหน่ง bundle บน M
 /volume1/docker/
   KindleCloverApp/
     .env.deploy
+    postgres-data/
   kindle-releases/
     <full-commit-SHA>/
       kindle-clover-amd64.tar
@@ -358,7 +351,7 @@ RELEASE_ROOT ต้องตรงกับตำแหน่ง bundle บน M
       release-sha.txt
       SHA256SUMS
       .env.deploy.example
-      docker/                 # สคริปต์ 3 ไฟล์ตาม C1
+      docker/init-production.sh
 ~~~
 
 ### บน Mini PC ตรวจสอบและ load
@@ -419,7 +412,7 @@ release-sha.txt และ current-release เป็นไฟล์ข้อค�
 | ชื่อไฟล์ | ความหมาย |
 |---|---|
 | release-sha.txt | SHA ประจำ Release Bundle สร้างโดย Mac ตั้งแต่ Build |
-| current-release | SHA ของรุ่นที่ Mini PC เปิดใช้งานสำเร็จแล้ว ใช้โดยคำสั่งดูแลระบบและ Task Scheduler |
+| current-release | SHA ของรุ่นที่ Mini PC เปิดใช้งานสำเร็จแล้ว ใช้โดยคำสั่งดูแลระบบ |
 
 เมื่อ postgres, migration และแอปผ่านการตรวจแล้ว ให้รันคำสั่งต่อไปนี้บน Mini PC โดยใช้ตัวแปร release จาก C4 หากเปิด Terminal ใหม่ให้กำหนด release เป็น full commit SHA เดียวกันก่อน คำสั่งจะคัดลอกไฟล์ release-sha.txt ของ bundle ที่เพิ่ง deploy ไปเป็นไฟล์ชื่อ current-release ในโฟลเดอร์ KindleCloverApp
 
@@ -452,7 +445,7 @@ release=$(cat current-release)
 
 1. เปิด Portainer เลือก environment ของ Mini PC แล้วเข้า Images ตรวจว่ามีทั้ง migration, farm, pos และ postgres พร้อม tag เป็น SHA ของ release
 2. ไปที่ Stacks → Add stack ตั้งชื่อ kindle-clover-prod เลือก Web editor แล้ววางเนื้อหา compose.release.yaml จาก bundle บน Mac หรือเลือก Upload เพื่ออัปโหลดไฟล์เดียวกัน (ไฟล์เป็น JSON ซึ่ง Compose อ่านเป็น YAML ได้)
-3. ใน Environment variables เลือก Load variables from .env file แล้วนำเข้า .env.deploy ที่สร้างใน C3 ผ่านการโอนไฟล์แบบปลอดภัย หรือกรอกค่าเดียวกันทีละรายการ ตรวจ RELEASE_ROOT, network และ BACKUP_DIR ให้ตรงกับ path บน Mini PC
+3. ใน Environment variables เลือก Load variables from .env file แล้วนำเข้า .env.deploy ที่สร้างใน C3 ผ่านการโอนไฟล์แบบปลอดภัย หรือกรอกค่าเดียวกันทีละรายการ ตรวจ RELEASE_ROOT, POSTGRES_DATA_SOURCE และ network ให้ตรงกับ Mini PC
 4. ตรวจว่า compose มี pull_policy: never และ image tag ตรงกับ SHA ที่ load แล้ว หากมีตัวเลือก Re-pull image ให้ปิด
 5. กด Deploy the stack แล้วเปิดหน้า stack ตรวจสถานะ postgres, migration, farm-app และ pos-app ตาม C5
 
@@ -467,9 +460,9 @@ dc exec -T postgres psql -X -U kindle_admin -d kindle_clover \
   -c "SELECT count(*) FROM public._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;"
 ~~~
 
-รุ่นอ้างอิงต้องมี 7 migrations และไม่มี host port mapping ของ PostgreSQL เมื่อผ่านแล้ว ให้รันชุดคำสั่งในหัวข้อ “สร้างไฟล์ current-release หลัง Deploy สำเร็จ” จาก C5 บน Terminal โดยใช้ SHA ที่ deploy ผ่าน Portainer คำสั่งจะสร้างไฟล์ current-release ให้เหมือนกับวิธี Terminal ส่วน worker, backup และ restore-test เรียกด้วย profile ตามหน้าถัดไป
+รุ่นอ้างอิงต้องมี 7 migrations และไม่มี host port mapping ของ PostgreSQL เมื่อผ่านแล้ว ให้รันชุดคำสั่งในหัวข้อ “สร้างไฟล์ current-release หลัง Deploy สำเร็จ” จาก C5 บน Terminal โดยใช้ SHA ที่ deploy ผ่าน Portainer คำสั่งจะสร้างไฟล์ current-release ให้เหมือนกับวิธี Terminal ส่วน worker เรียกด้วย profile notifications ตามหน้าถัดไป
 
-**การจัดการ:** เลือกช่องทางหลักในการ deploy หนึ่งช่องทาง Terminal หรือ Portainer สำหรับ stack เดิม งาน CLI เช่น provisioning และ backup ใช้ได้ทั้งสองวิธี หาก Portainer เป็นผู้สร้าง stack ให้อัปเดตผ่าน Editor ของ stack เดิมตาม F2
+**การจัดการ:** เลือกช่องทางหลักในการ deploy หนึ่งช่องทาง Terminal หรือ Portainer สำหรับ stack เดิม งาน CLI เช่น provisioning ใช้ได้ทั้งสองวิธี หาก Portainer เป็นผู้สร้าง stack ให้อัปเดตผ่าน Editor ของ stack เดิมตาม F1
 
 [Portainer — Add a new stack](https://docs.portainer.io/user/docker/stacks/add) · [Inspect or edit a stack](https://docs.portainer.io/user/docker/stacks/edit)
 
@@ -546,7 +539,7 @@ unset account_email
 
 - ฐานใหม่: เพิ่มสายพันธุ์, แปลง, หมวดสินค้า, SKU, ช่องทางขาย และยอดรับเข้าสินค้าจริงผ่านหน้าเว็บตามคู่มือผู้ใช้
 - หากมีข้อมูลธุรกิจจริงใน environment เดิม: ตรวจแหล่งข้อมูลและ migration history เลือกวิธีนำเข้า/กู้ข้อมูลในฐานแยกก่อน แล้วตรวจบัญชี ต้นทุน ประวัติ และยอดคงเหลือ ผู้ดูแลตัดสินใจอนุมัติข้อมูลที่จะนำเข้า
-- ไม่ใช้ DEMO_SEED=true, fixture account หรือ archive จาก Mac เป็นข้อมูลจริง ไม่ยกบัญชีหรือ secret จาก development ไป production
+- ไม่ใช้ DEMO_SEED=true หรือ fixture account เป็นข้อมูลจริง ไม่ยกบัญชีหรือ secret จาก development ไป production
 
 <!-- pagebreak -->
 
@@ -563,7 +556,7 @@ unset account_email
 | Bakery | สูตร เบิกวัตถุดิบ รับผลผลิตดี บรรจุกล่อง และประวัติครบ |
 | Reports | วันที่ตามเวลาไทย ยอดรวม/กำไร CSV และ cache headers ถูกต้อง |
 | iPhone | Safari เพิ่มไปยังหน้าจอโฮมได้; Login และทำรายการออนไลน์ได้ |
-| Backup | สร้าง archive ด้วย role อ่านอย่างเดียว กู้คืนในฐานแยกผ่าน |
+| Storage | PostgreSQL ใช้โฟลเดอร์ข้อมูลที่กำหนดไว้ |
 
 ### เปิด Discord worker หลังตรวจรายการจริงเรียบร้อย
 
@@ -578,57 +571,15 @@ dc --profile notifications logs --tail=50 worker
 
 ให้ทดสอบด้วยช่อง Discord ที่ได้รับอนุญาตและรายการที่ตั้งใจให้แจ้งเท่านั้น หาก worker ไม่ได้เปิดใช้งาน webhook หรือ Access ยังไม่ผ่าน อย่าเปิดรับผู้ใช้จริงก่อนตรวจส่วนนั้นที่จำเป็นต่อธุรกิจ
 
-**Go-live:** ผู้ดูแลกิจการรับรอง workflow, ผู้ใช้และสิทธิ์, การเข้าถึง, backup test และแผนรับมือเหตุขัดข้อง จากนั้นบันทึกวันเปิดใช้และ release SHA ที่ใช้จริง
+**Go-live:** ผู้ดูแลกิจการรับรอง workflow, ผู้ใช้และสิทธิ์, การเข้าถึง และแผนรับมือเหตุขัดข้อง จากนั้นบันทึกวันเปิดใช้และ release SHA ที่ใช้จริง
 
 <!-- pagebreak -->
 
-## F1. Backup และ Restore Test
-
-backup ใช้ PostgreSQL custom archive ผ่าน role kindle_backup แบบอ่านอย่างเดียว สคริปต์สร้างไฟล์ชั่วคราว ตรวจรายการใน archive และย้ายเป็นไฟล์ .dump เมื่อสำเร็จ
-
-~~~sh
-dc --profile ops run --rm backup
-~~~
-
-ตรวจชื่อไฟล์ ขนาด วันที่ และเก็บสำเนาอีกแห่งนอกเครื่อง กำหนดความถี่ตามจำนวนข้อมูลที่ยอมสูญเสียได้ (RPO) เช่น backup ทุกวันมีช่วงสูญเสียได้ถึงหนึ่งวันหากไม่มี backup ระหว่างวัน และวัดเวลาที่ใช้กู้คืนจริง (RTO)
-
-### ตั้ง DSM Task Scheduler
-
-ไปที่ Control Panel → Task Scheduler → Create → Scheduled Task → User-defined script เลือกบัญชีที่ได้รับอนุญาตให้ใช้ Docker และเข้าถึง project/backup folder ตั้งตารางเวลา เช่น ทุกคืนช่วงปิดงาน
-
-~~~sh
-set -eu
-cd /volume1/docker/KindleCloverApp
-release=$(cat current-release)
-docker compose -p kindle-clover-prod \
-  --env-file .env.deploy \
-  -f "/volume1/docker/kindle-releases/$release/compose.release.yaml" \
-  --profile ops run --rm backup
-~~~
-
-รันทดลองจาก Task Scheduler หนึ่งครั้ง ตรวจ exit status และไฟล์ที่ได้ ตั้งแจ้งเตือนข้อผิดพลาด หลีกเลี่ยง script ลบ backup เก่าจนกว่าจะมีนโยบายเก็บรักษาและสำเนานอกเครื่องที่ยืนยันได้
-
-### ทดสอบกู้คืนเป็นระยะ
-
-~~~sh
-# แทนด้วยชื่อไฟล์จริงจากผลลัพธ์ backup
-dc --profile restore run --rm restore-test \
-  kindle-clover-YYYYMMDDTHHMMSSZ-XXXXXX.dump
-# หลังบันทึกผลทดสอบเสร็จ
-dc --profile restore stop restore-db
-~~~
-
-Restore test ใช้ฐาน tmpfs และ network แยกจาก production ตรวจพื้นที่ RAM สำหรับ archive ที่เติบโตใหญ่ขึ้น รุ่นอ้างอิงคาดหวัง 7 completed migrations และ 30 ตารางธุรกิจ/ระบบใน schema shared/farm/pos รวม migration history เป็น 31 ตาราง ตรวจจำนวนแถว/ธุรกรรมสำคัญด้วยก่อนเชื่อมั่นไฟล์ backup
-
-[PostgreSQL 17 pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html) · [DSM Task Scheduler](https://kb.synology.com/index.php/en-eu/DSM/help/DSM/AdminCenter/system_taskscheduler?version=7)
-
-<!-- pagebreak -->
-
-## F2. อัปเกรด Production รุ่นต่อไป
+## F1. อัปเกรด Production รุ่นต่อไป
 
 บน Mac ตรวจ release ใหม่ตาม A1/A2 แล้วสร้าง bundle ตาม B2 และโอนไป Mini PC ตาม C1 ตรวจ SHA256 และ load ตาม C4 ก่อนเปิด maintenance window image แต่ละรุ่นมี tag ตาม commit จึงเก็บรุ่นเก่าไว้ได้พร้อมกัน
 
-### หยุดการเขียนและสำรองฐานเดิม
+### หยุดการเขียนข้อมูลก่อนอัปเกรด
 
 บน Mini PC ใช้ current-release เดิมและ dc function จาก C5
 
@@ -637,11 +588,9 @@ cd /volume1/docker/KindleCloverApp
 release=$(cat current-release)
 dc --profile notifications stop worker
 dc stop farm-app pos-app
-dc --profile ops run --rm backup
-# รันทดสอบ restore ด้วย archive ที่เพิ่งสร้างตาม F1
 ~~~
 
-ตรวจ archive และผล restore เก็บ volume และ release bundle เดิมไว้ ก่อนเปลี่ยน release
+เก็บข้อมูล PostgreSQL ไว้ในตำแหน่งเดิม และเก็บ release bundle เดิมให้ครบเพื่อใช้ย้อนรุ่น หากมี migration ควรมี Hyper Backup ที่กู้คืนได้ของข้อมูลก่อนอัปเกรด (ตาม C2)
 
 ### อัปเดตด้วยวิธีที่ใช้สร้าง stack เดิม
 
@@ -672,70 +621,15 @@ cd /volume1/docker/KindleCloverApp && \
 dc --profile notifications up -d --no-build --pull never worker
 ~~~
 
-หากต้อง rollback ให้พิจารณาความเข้ากันได้ของ schema/data ก่อนสลับไป compose ของ SHA เก่าที่เก็บไว้ (ผ่านช่องทาง deploy เดิม) ถ้า migration เปลี่ยน schema และข้อมูลมีความเสี่ยง ให้กู้คืนตาม F3 แล้วกระทบยอดรายการที่เกิดหลัง backup
+หากต้อง rollback ให้พิจารณาความเข้ากันได้ของ schema/data ก่อนสลับไป compose ของ SHA เก่าที่เก็บไว้ (ผ่านช่องทาง deploy เดิม) ถ้า migration เปลี่ยน schema และข้อมูลมีความเสี่ยง ให้ประเมินการกู้คืนข้อมูลจาก Hyper Backup ของ NAS ก่อนย้อนรุ่น
 
 [Portainer — Inspect or edit a stack](https://docs.portainer.io/user/docker/stacks/edit)
 
 <!-- pagebreak -->
 
-## F3. กู้คืนจริงเมื่อฐานข้อมูลเสียหาย
+## F2. ดูแลระบบและวิเคราะห์ปัญหา
 
-การกู้คืนจริงเป็นคนละงานกับ restore-test ซึ่งเป็นฐานชั่วคราว ให้ผู้ดูแลประเมินเหตุและกำหนด maintenance window หยุด worker และแอปที่เขียนข้อมูลก่อน เลือก backup ที่ตรวจสอบแล้วและ revision ที่ตรงกับ backup ประเมินรายการที่เกิดหลังเวลาสำรอง (อาจต้องกระทบยอดหรือบันทึกชดเชย)
-
-### สร้าง recovery project แยก
-
-ตัวอย่างนี้ใช้ชื่อ project ใหม่และ volume ใหม่ ใช้ .env.deploy ที่มีรหัสตรงกับฐาน recovery เลือก release bundle ที่ตรงกับ revision ของ backup และโหลด image ที่สร้างจาก Mac ตาม C4 เริ่มเฉพาะ postgres เพื่อให้ init roles แต่ยังไม่รัน migration หรือแอป ตรวจว่าไม่มี recovery project/volume ชื่อนี้ที่เก็บข้อมูลอยู่แล้ว เลือกชื่อใหม่หากมีอยู่
-
-~~~sh
-cd /volume1/docker/KindleCloverApp
-release=BACKUP_RELEASE_SHA
-rec() {
-  docker compose -p kindle-clover-recovery \
-    --env-file .env.deploy \
-    -f "/volume1/docker/kindle-releases/$release/compose.release.yaml" "$@"
-}
-~~~
-
-แทน BACKUP_RELEASE_SHA ด้วย SHA ที่บันทึกคู่กับ backup ตรวจและ load bundle ตาม C4 ก่อนดำเนินการต่อ
-
-~~~sh
-rec up -d --no-build --pull never --wait postgres
-rec exec -T postgres sh -c '
-  PGPASSWORD="$MIGRATOR_PASSWORD" psql -X -At \
-    -v ON_ERROR_STOP=1 -h 127.0.0.1 -U kindle_migrator \
-    -d kindle_clover -c \
-    "SELECT count(*) FROM information_schema.schemata
-     WHERE schema_name IN ('"'"'shared'"'"','"'"'farm'"'"','"'"'pos'"'"')"
-'
-~~~
-
-ค่าต้องเป็น 0 สำหรับฐานว่างจริง ถ้าไม่ใช่ หยุดตรวจปลายทางก่อน restore
-
-~~~sh
-archive=/volumeUSB1/usbshare/kindle-backups/ACTUAL.dump
-test -r "$archive" || { echo 'Archive not found'; exit 1; }
-
-rec exec -T postgres sh -c '
-  PGPASSWORD="$MIGRATOR_PASSWORD" pg_restore \
-    -h 127.0.0.1 -U kindle_migrator -d kindle_clover \
-    --exit-on-error --single-transaction \
-    --no-owner --no-privileges
-' < "$archive"
-# migration image ต้องตรงกับ SHA ของ backup
-rec run --rm --no-deps migrate
-~~~
-
-แทน ACTUAL.dump ด้วยชื่อที่เลือกจริง การ restore ใช้สิทธิ์ migrator เป็น owner ของ object ที่กู้คืน และ migration job กำหนดสิทธิ์ runtime รวมถึง revoke public execute ซ้ำ
-
-ตรวจ migration history, จำนวนแถว, ยอดสต๊อก/ต้นทุน และสิทธิ์ทุก role ก่อน cutover เมื่อแอปต้นทางหยุดและผู้ดูแลอนุมัติแล้ว จึงเปิด recovery Farm/POS ด้วย rec up -d --no-build --pull never --wait farm-app pos-app และตรวจ HTTPS/login หากใช้ recovery ต่อเป็นฐานหลัก ให้ปรับ Task Scheduler และคำสั่ง deploy ให้ใช้ project ใหม่นี้โดยสม่ำเสมอ เก็บ volume เดิมและ archive จนกว่าจะยืนยันการกู้คืนและกระทบยอดครบ
-
-[PostgreSQL 17 pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html)
-
-<!-- pagebreak -->
-
-## F4. ดูแลระบบและวิเคราะห์ปัญหา
-
-ตรวจสุขภาพบริการ ทรัพยากร พื้นที่ backup และผล worker ตามรอบที่ตกลงกับผู้ดูแล
+ตรวจสุขภาพบริการ ทรัพยากร พื้นที่ฐานข้อมูล และผล worker ตามรอบที่ตกลงกับผู้ดูแล
 
 ~~~sh
 dc ps -a
@@ -754,7 +648,7 @@ df -h
 | App ไม่ healthy | ตรวจ log, auth URL/secret และการเชื่อม PostgreSQL ตรวจว่า migration เสร็จก่อน |
 | Cloudflare 502 | ตรวจ tunnel/container network, service name และ port 3000, health ของแอป |
 | Login หรือ 403 | ตรวจตรงกันของ HTTPS origin, Access policy, session และเวลาของเครื่อง |
-| Backup ล้มเหลว | ตรวจ mount ของ storage, สิทธิ์ backup role, พื้นที่ว่างและ exit status อย่าถือว่า archive เก่าคือ backup ล่าสุด |
+| PostgreSQL storage | ตรวจ POSTGRES_DATA_SOURCE, พื้นที่ว่าง และ host path ที่ mount เข้าฐานข้อมูล |
 | Worker ไม่ส่ง | ตรวจ webhook, เวลาไทยและ profile notifications; ตรวจสถานะ UNKNOWN ก่อนตัดสินใจส่งซ้ำ |
 
 ### บันทึกก่อนเปิดใช้งานจริง
@@ -762,9 +656,9 @@ df -h
 - Release SHA / archive SHA256 / image IDs / จำนวน migrations และผล health checks
 - Domain จริง / Cloudflare Access policy / ผู้ดูแลบัญชีและสิทธิ์
 - ผลทดสอบ workflow กับ iPhone จริงและ Discord หากใช้งาน
-- ชื่อ archive ที่ตรวจแล้ว / เวลาสำรอง / ผล restore / RPO และ RTO ที่ยอมรับได้
+- ตำแหน่งเก็บข้อมูล PostgreSQL ที่ใช้งานจริง
 
-**หมายเหตุการดำเนินงาน:** ตรวจ image-only Compose ของ production และ recovery บน Mac แล้ว การสร้าง archive ครบชุดและ deploy ผ่าน Portainer บน Mini PC จริงยังต้องทดสอบในวัน release
+**หมายเหตุการดำเนินงาน:** ตรวจ image-only Compose ของ production บน Mac แล้ว การสร้าง archive ครบชุดและ deploy ผ่าน Portainer บน Mini PC จริงยังต้องทดสอบในวัน release
 
 <!-- pagebreak -->
 
@@ -775,7 +669,7 @@ df -h
 ### ภายใน Repository
 
 - [README — Development และ Auth](../README.md)
-- [Docker deployment และ backup/restore](../docker/README.md)
+- [Docker deployment](../docker/README.md)
 - [compose.deploy.yaml](../compose.deploy.yaml)
 - [docker/prepare-release.sh](../docker/prepare-release.sh) — สร้างชุด release บน Mac
 - [.env.deploy.example](../.env.deploy.example)
@@ -791,8 +685,8 @@ df -h
 - [Docker: Buildx build](https://docs.docker.com/reference/cli/docker/buildx/build/) · [Image save](https://docs.docker.com/reference/cli/docker/image/save/) · [Image load](https://docs.docker.com/reference/cli/docker/image/load/)
 - [Next.js: Production checklist](https://nextjs.org/docs/app/guides/production-checklist)
 - [Prisma ORM v7: Deploy database changes](https://www.prisma.io/docs/orm/v7/prisma-client/deployment/deploy-database-changes-with-prisma-migrate) · [migrate deploy](https://www.prisma.io/docs/cli/v7/migrate/deploy)
-- [PostgreSQL 17: pg_dump](https://www.postgresql.org/docs/17/app-pgdump.html) · [pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html)
+- [PostgreSQL 17: file-system backup](https://www.postgresql.org/docs/17/backup-file.html) · [Synology: Docker mapped folders](https://kb.synology.com/en-my/DSM/tutorial/How_do_I_back_up_Docker_containers)
 - [Cloudflare: Published applications](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/routing-to-tunnel/) · [Access self-hosted application](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/) · [Origin Cache Control](https://developers.cloudflare.com/cache/concepts/cache-control/)
-- [Synology: Container Manager Project](https://kb.synology.com/en-global/DSM/help/ContainerManager/docker_project) · [Task Scheduler](https://kb.synology.com/index.php/en-eu/DSM/help/DSM/AdminCenter/system_taskscheduler?version=7)
+- [Synology: Container Manager Project](https://kb.synology.com/en-global/DSM/help/ContainerManager/docker_project)
 
-**ผลทดสอบอ้างอิง:** Docker ARM64/AMD64, upgrade 4 → 7 migrations, clean install AMD64, backup/restore 31 tables และ runtime roles ผ่านบนชุดทดสอบ Mac; เอกสารนี้ใช้เตรียมการทดสอบเครื่องจริงตามขั้นตอนข้างต้น
+**ผลทดสอบอ้างอิง:** Docker ARM64/AMD64, upgrade 4 → 7 migrations, clean install AMD64 และ runtime roles ผ่านบนชุดทดสอบ Mac; เอกสารนี้ใช้เตรียมการทดสอบเครื่องจริงตามขั้นตอนข้างต้น
