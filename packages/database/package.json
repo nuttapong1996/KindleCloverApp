@@ -10,6 +10,7 @@
     "./cycles": "./src/farm/cycles.ts",
     "./inventory": "./src/pos/inventory.ts",
     "./transfers": "./src/pos/transfers.ts",
+    "./bakery": "./src/pos/bakery.ts",
     "./adjustments": "./src/pos/adjustments.ts",
     "./finances": "./src/pos/finances.ts",
     "./farm-logs": "./src/farm/logs.ts",

@@ -50,11 +50,12 @@ export function posFinances(db: PrismaClient, now = () => new Date()) {
       const end = new Date(new Date(`${to}T00:00:00+07:00`).getTime() + 86_400_000);
       const interval = { gte: start, lt: end };
       // Sales are recognized on sale date. Refunds reverse the original amounts on the void date.
-      const [sales, entries, adjustments] = await db.$transaction([
+      const [sales, entries, adjustments, failedProduction] = await db.$transaction([
         db.sale.findMany({ where: { OR: [{ soldAt: interval }, { void: { voidedAt: interval } }] },
           include: { channel: true, void: true, items: { include: { product: { include: { category: true } } } } } }),
         db.incomeExpense.findMany({ where: { onDate: { gte: dateOnly(from), lte: dateOnly(to) }, sourceType: null } }),
         db.stockMovement.findMany({ where: { createdAt: interval, type: { in: ["ADJUSTMENT", "WASTE"] } } }),
+        db.productionBatch.aggregate({ where: { createdAt: interval, goodQuantity: 0 }, _sum: { totalCost: true } }),
       ], { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
       let netSales = new StockDecimal(0), cogs = new StockDecimal(0), fees = new StockDecimal(0);
       let income = new StockDecimal(0), expense = new StockDecimal(0), stockLoss = new StockDecimal(0);
@@ -87,6 +88,7 @@ export function posFinances(db: PrismaClient, now = () => new Date()) {
         cashCategories.set(entry.category, category);
       }
       for (const movement of adjustments) stockLoss = stockLoss.minus(movement.valueDelta);
+      stockLoss = stockLoss.plus(failedProduction._sum.totalCost ?? 0);
       const grossProfit = netSales.minus(cogs);
       return { from, to, netSales: netSales.toFixed(2), cogs: cogs.toFixed(6), fees: fees.toFixed(2),
         income: income.toFixed(2), expense: expense.toFixed(2), stockLoss: stockLoss.toFixed(6),

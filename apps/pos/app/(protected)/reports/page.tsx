@@ -13,7 +13,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const range = parsed.success ? parsed.data : { from: today, to: today };
   const report = await finances().report(range);
   const metrics = [["ยอดขายสุทธิ", report.netSales], ["ต้นทุนขาย", report.cogs], ["กำไรขั้นต้น", report.grossProfit],
-    ["ค่าธรรมเนียม", report.fees], ["รายรับอื่น", report.income], ["รายจ่ายอื่น", report.expense], ["ผลต่างมูลค่าปรับสต๊อก (ขาดทุน)", report.stockLoss], ["กำไรจากรายการที่บันทึก", report.profit]];
+    ["ค่าธรรมเนียม", report.fees], ["รายรับอื่น", report.income], ["รายจ่ายอื่น", report.expense], ["ผลต่างสต๊อก / ผลิตเสียทั้งหมด", report.stockLoss], ["กำไรจากรายการที่บันทึก", report.profit]];
   return <section><div className="page-heading"><h1>รายงาน POS</h1></div>
     <form className="catalog-editor" method="get"><div className="editor-fields">
       <div className="editor-field"><label htmlFor="from">ตั้งแต่</label><input id="from" name="from" type="date" defaultValue={range.from} required /></div>

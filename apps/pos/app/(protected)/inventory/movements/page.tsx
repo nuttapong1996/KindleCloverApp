@@ -13,7 +13,7 @@ export default async function MovementsPage({ searchParams }: { searchParams: Pr
       <thead><tr>{["เวลา", "SKU · สินค้า", "รายการ", "จำนวนเปลี่ยนแปลง", "มูลค่าเปลี่ยนแปลง", "ผู้ทำรายการ", "หลักฐาน"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead>
       <tbody>{result.items.map(item => <tr key={item.id}><td data-label="เวลา">{formatThaiDateTime(item.createdAt)}</td><td data-label="SKU · สินค้า">{item.sku} · {item.name}</td><td data-label="รายการ">{movementLabels[item.type]}</td>
         <td data-label="จำนวนเปลี่ยนแปลง">{quantity(item.quantityDelta)} {unitLabels[item.baseUnit]}</td><td data-label="มูลค่าเปลี่ยนแปลง">{money(item.valueDelta)}</td><td data-label="ผู้ทำรายการ">{item.createdBy}</td>
-        <td data-label="หลักฐาน">{item.sourceType === "RECEIPT" ? <Link prefetch={false} href={`/inventory/receipts/${item.sourceId}`}>ดูใบรับสินค้า</Link> : item.reason ?? item.sourceType}</td></tr>)}</tbody>
+        <td data-label="หลักฐาน">{item.sourceType === "RECEIPT" ? <Link prefetch={false} href={`/inventory/receipts/${item.sourceId}`}>ดูใบรับสินค้า</Link> : item.sourceType === "PRODUCTION" ? <Link prefetch={false} href={`/bakery/production/${item.sourceId}`}>ดูรอบผลิต</Link> : item.reason ?? item.sourceType}</td></tr>)}</tbody>
     </table>}</div><InventoryPagination path="/inventory/movements" {...result} />
   </section>;
 }

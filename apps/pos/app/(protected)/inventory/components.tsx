@@ -6,6 +6,7 @@ export function InventoryLinks({ current }: { current: "stock" | "receive" | "re
   const links = [
     { key: "stock", href: "/inventory", label: "คงเหลือ" },
     { key: "receive", href: "/inventory/receive", label: "รับสินค้า" },
+    { key: "bakery", href: "/bakery", label: "เบเกอรี่ / ผลิต" },
     { key: "transfers", href: "/inventory/transfers", label: "โอนจากฟาร์ม" },
     { key: "receipts", href: "/inventory/receipts", label: "ใบรับสินค้า" },
     { key: "adjust", href: "/inventory/adjust", label: "ปรับสต๊อก / ของเสีย" },
