@@ -17,4 +17,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA pos GRANT USAGE, SELECT ON SEQUENCES TO kindl
 ALTER DEFAULT PRIVILEGES IN SCHEMA shared, farm, pos, public GRANT SELECT ON TABLES TO kindle_backup;
 ALTER DEFAULT PRIVILEGES IN SCHEMA shared, farm, pos, public GRANT SELECT ON SEQUENCES TO kindle_backup;
 
+-- Restore with --no-privileges may reset function EXECUTE to PUBLIC.
+REVOKE ALL ON FUNCTION pos.lock_farm_transfer_cycle(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION farm.guard_transferred_cost() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION pos.lock_farm_transfer_cycle(uuid) TO kindle_pos;

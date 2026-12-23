@@ -22,6 +22,9 @@ test("production database roles isolate Farm, POS, and read-only backup", async 
       await db.exec(await readFile(new URL(`packages/database/prisma/migrations/${directory}/migration.sql`, root), "utf8"));
     }
     await db.exec("CREATE TABLE public._prisma_migrations (id text PRIMARY KEY)");
+    // pg_restore --no-privileges omits the original function ACL.
+    await db.exec("GRANT EXECUTE ON FUNCTION pos.lock_farm_transfer_cycle(uuid) TO PUBLIC");
+    await db.exec("GRANT EXECUTE ON FUNCTION farm.guard_transferred_cost() TO PUBLIC");
     await db.exec(await readFile(new URL("docker/grant-runtime.sql", root), "utf8"));
     await db.exec("INSERT INTO shared.users(email,display_name) VALUES ('demo@example.test','Demo')");
     await db.exec("CREATE TABLE farm.future_table (value text)");
@@ -42,9 +45,10 @@ test("production database roles isolate Farm, POS, and read-only backup", async 
     await db.exec("INSERT INTO pos.categories(name) VALUES ('Demo')");
     await assert.rejects(db.query("SELECT * FROM farm.plots"), { code: "42501" });
     await db.exec("RESET ROLE; SET ROLE kindle_backup");
-    for (const table of ["shared.users", "farm.plots", "pos.categories", "public._prisma_migrations", "farm.future_table", "pos.farm_transfers", "pos.farm_transfer_sources", "farm.transferred_cycles"]) {
+    for (const table of ["shared.users", "farm.plots", "pos.categories", "public._prisma_migrations", "farm.future_table", "pos.farm_transfers", "pos.farm_transfer_sources", "farm.transferred_cycles", "farm.daily_summaries", "pos.daily_summaries", "pos.production_batches", "pos.recipes"]) {
       await db.query(`SELECT * FROM ${table}`);
     }
+    await assert.rejects(db.query("SELECT pos.lock_farm_transfer_cycle(gen_random_uuid())"), { code: "42501" });
     await assert.rejects(db.query("DELETE FROM pos.categories"), { code: "42501" });
     await assert.rejects(db.exec("CREATE TABLE public.unauthorized (id int)"), { code: "42501" });
   } finally {
