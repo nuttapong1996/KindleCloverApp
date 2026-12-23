@@ -167,10 +167,12 @@ sh docker/prepare-release.sh
 
 ~~~sh
 release=$(git rev-parse HEAD)
-ls -lah "$HOME/kindle-releases/$release"
+ls -lah "$HOME/Dev/kindle-releases/$release"
 ~~~
 
-Bundle อยู่ที่ ~/kindle-releases/<full-commit-SHA>/ มีไฟล์ครบตาม C1 ตัวสคริปต์จะไม่เขียนทับ release ที่สร้างเสร็จแล้ว เก็บ archive เดิมไว้สำหรับ rollback/recovery
+Bundle อยู่ที่ ~/Dev/kindle-releases/<full-commit-SHA>/ มีไฟล์ครบตาม C1 ภายในมี release-sha.txt ซึ่งเป็นไฟล์ข้อความที่สคริปต์สร้างให้ มี full Git commit SHA ของ image รุ่นนี้อยู่หนึ่งบรรทัด เก็บไฟล์ไว้ใน bundle เพื่อใช้ตรวจสอบตอนโหลด image ใน C4
+
+ตัวสคริปต์จะไม่เขียนทับ release ที่สร้างเสร็จแล้ว เก็บ archive เดิมไว้สำหรับ rollback/recovery
 
 เมื่อสร้าง bundle สำเร็จแล้ว ให้ไปเตรียม Mini PC ตาม C1–C3 จากนั้นโอนและโหลดไฟล์ตาม C4
 
@@ -204,16 +206,18 @@ mkdir -p /volume1/docker/kindle-releases
 cd /volume1/docker/KindleCloverApp
 ~~~
 
+โครงสร้างต่อไปนี้เป็นตัวอย่างหลัง deploy สำเร็จแล้ว ขั้น C1 สร้างเพียงสองโฟลเดอร์หลัก
+
 ~~~text
 /volume1/docker/
   KindleCloverApp/
-    .env.deploy         # สร้างบน Mini PC (C3)
-    current-release     # SHA ของรุ่นที่เปิดใช้แล้ว
+    .env.deploy         # ไฟล์ที่สร้างใน C3
+    current-release     # ไฟล์ที่สร้างหลัง Deploy (C5/C6)
   kindle-releases/
     <full-commit-SHA>/
       kindle-clover-amd64.tar
       compose.release.yaml
-      release-sha.txt
+      release-sha.txt   # ไฟล์ที่มาจาก Mac
       SHA256SUMS
       .env.deploy.example
       docker/
@@ -222,7 +226,7 @@ cd /volume1/docker/KindleCloverApp
         restore-test.sh
 ~~~
 
-โฟลเดอร์ release มาจาก Mac ใน B2 ส่วน KindleCloverApp ใช้เก็บ config และตัวชี้รุ่นปัจจุบันเท่านั้น Mini PC จึงต้องมีเฉพาะ Docker, ไฟล์ใน bundle และค่า environment สำหรับ runtime
+โฟลเดอร์ release มาจาก Mac ใน B2 ส่วน KindleCloverApp ใช้เก็บ config สำหรับ runtime และไฟล์ current-release ซึ่งมีค่า SHA ของรุ่นที่กำลังใช้งาน การติดตั้งครั้งแรกจะสร้างไฟล์ current-release เมื่อ deploy สำเร็จตาม C5 หรือ C6
 
 เปิด Portainer แล้วเลือก environment ของ Mini PC ชนิด Docker Standalone ตรวจว่า Images, Containers และ Networks ตรงกับคำสั่ง Docker ใน Terminal ใช้ชื่อ stack kindle-clover-prod ทั้งสองวิธี เพื่อให้ใช้ volume เดิมเมื่ออัปเกรด
 
@@ -339,13 +343,13 @@ RELEASE_ROOT ต้องตรงกับตำแหน่ง bundle บน M
 # บน Mac ที่ root ของ release checkout
 release=$(git rev-parse HEAD)
 # แทน username และ mini-pc.local ด้วยค่าจริง
-scp -r "$HOME/kindle-releases/$release" \
+scp -r "$HOME/Dev/kindle-releases/$release" \
   username@mini-pc.local:/volume1/docker/kindle-releases/
 ~~~
 
 ### บน Mini PC ตรวจสอบและ load
 
-เลือก SHA ที่โอนมาจาก Mac แล้วโหลด bundle ชุดเดียวกัน ขั้นตอนนี้ใช้ร่วมกันทั้ง Terminal และ Portainer
+เลือกโฟลเดอร์ release ที่โอนมาจาก Mac ชื่อโฟลเดอร์คือ full commit SHA ให้คัดลอกชื่อนั้นมาแทน FULL_COMMIT_SHA ในคำสั่งด้านล่าง ตัวแปร release จะเก็บ SHA นี้ไว้เพื่อใช้ร่วมกันทั้ง Terminal และ Portainer
 
 ~~~sh
 cd /volume1/docker/KindleCloverApp
@@ -363,7 +367,7 @@ done
 )
 ~~~
 
-แทน FULL_COMMIT_SHA ด้วย SHA จริง หาก checksum หรือ architecture ไม่ผ่าน ให้หยุดก่อน deploy
+คำสั่ง cat release-sha.txt ภายในชุดตรวจสอบจะอ่าน SHA จากไฟล์ใน bundle เพื่อเทียบกับชื่อโฟลเดอร์ หาก checksum, SHA หรือ architecture ไม่ผ่าน ให้หยุดก่อน deploy
 
 เมื่อโหลดครบแล้ว ให้เลือก deploy ตาม C5 (Terminal) หรือ C6 (Portainer)
 
@@ -393,13 +397,32 @@ dc exec -T postgres psql -X -U kindle_admin -d kindle_clover \
 
 postgres และสองแอปต้อง Up (healthy) ส่วน migrate ต้อง Exited (0) รุ่นอ้างอิงต้องมี 7 migrations ถ้า Compose ไม่รองรับ --wait ให้ตัดเฉพาะ --wait แล้วตรวจสถานะจนพร้อม
 
-หลัง deploy สำเร็จ บันทึก SHA เพื่อให้คำสั่งดูแลระบบและ Task Scheduler ใช้รุ่นที่เปิดใช้งานแล้ว
+### สร้างไฟล์ current-release หลัง Deploy สำเร็จ
+
+release-sha.txt และ current-release เป็นไฟล์ข้อความที่อยู่คนละตำแหน่ง มีความหมายดังนี้
+
+| ชื่อไฟล์ | ความหมาย |
+|---|---|
+| release-sha.txt | SHA ประจำ Release Bundle สร้างโดย Mac ตั้งแต่ Build |
+| current-release | SHA ของรุ่นที่ Mini PC เปิดใช้งานสำเร็จแล้ว ใช้โดยคำสั่งดูแลระบบและ Task Scheduler |
+
+เมื่อ postgres, migration และแอปผ่านการตรวจแล้ว ให้รันคำสั่งต่อไปนี้บน Mini PC โดยใช้ตัวแปร release จาก C4 หากเปิด Terminal ใหม่ให้กำหนด release เป็น full commit SHA เดียวกันก่อน คำสั่งจะคัดลอกไฟล์ release-sha.txt ของ bundle ที่เพิ่ง deploy ไปเป็นไฟล์ชื่อ current-release ในโฟลเดอร์ KindleCloverApp
 
 ~~~sh
-printf '%s\n' "$release" > current-release
-# เมื่อเปิด Terminal ใหม่ ให้ cd มาที่ KindleCloverApp
-# อ่าน SHA แล้วประกาศ dc function ข้างต้นอีกครั้ง
+cd /volume1/docker/KindleCloverApp && \
+  test ! -d current-release && \
+  cp "/volume1/docker/kindle-releases/$release/release-sha.txt" current-release && \
+  cat current-release
+~~~
+
+ผลของ cat คือ SHA หนึ่งบรรทัดตรงกับชื่อโฟลเดอร์ release ทั้งสองไฟล์จึงมีเนื้อหาเหมือนกันในขณะนี้ ไฟล์ต้นฉบับ release-sha.txt ยังอยู่ในโฟลเดอร์ bundle บน Mini PC และ Mac ตามเดิม หากเคยสร้างโฟลเดอร์ชื่อ current-release ให้ย้ายโฟลเดอร์นั้นออกก่อนรันคำสั่ง
+
+### เมื่อเปิด Terminal ใหม่ หรือหลังรีบูต
+
+~~~sh
+cd /volume1/docker/KindleCloverApp
 release=$(cat current-release)
+# ประกาศ dc function ด้านบนอีกครั้งก่อนใช้งาน
 ~~~
 
 [Compose up](https://docs.docker.com/reference/cli/docker/compose/up/)
@@ -429,7 +452,7 @@ dc exec -T postgres psql -X -U kindle_admin -d kindle_clover \
   -c "SELECT count(*) FROM public._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;"
 ~~~
 
-รุ่นอ้างอิงต้องมี 7 migrations และไม่มี host port mapping ของ PostgreSQL เมื่อผ่านแล้วจึงบันทึก current-release ด้วยคำสั่งใน C5 ส่วน worker, backup และ restore-test เรียกจาก Terminal ด้วย profile ตามหน้าถัดไป
+รุ่นอ้างอิงต้องมี 7 migrations และไม่มี host port mapping ของ PostgreSQL เมื่อผ่านแล้ว ให้รันชุดคำสั่งในหัวข้อ “สร้างไฟล์ current-release หลัง Deploy สำเร็จ” จาก C5 บน Terminal โดยใช้ SHA ที่ deploy ผ่าน Portainer คำสั่งจะสร้างไฟล์ current-release ให้เหมือนกับวิธี Terminal ส่วน worker, backup และ restore-test เรียกด้วย profile ตามหน้าถัดไป
 
 **การจัดการ:** เลือกช่องทางหลักในการ deploy หนึ่งช่องทาง Terminal หรือ Portainer สำหรับ stack เดิม งาน CLI เช่น provisioning และ backup ใช้ได้ทั้งสองวิธี หาก Portainer เป็นผู้สร้าง stack ให้อัปเดตผ่าน Editor ของ stack เดิมตาม F2
 
@@ -619,11 +642,18 @@ dc logs --tail=80 migrate
 
 **Portainer:** เปิด Stacks → kindle-clover-prod → Editor วางเนื้อหา compose.release.yaml ของ SHA ใหม่ ตรวจ environment เดิมและปิด Re-pull image (ถ้ามี) กด Update the stack แล้วดู migration และ health ตั้งตัวแปร release ใน Terminal ให้ตรงกับ SHA ใหม่เพื่อตรวจด้วย dc
 
-ตรวจ login, รายงาน, สต๊อก, migration และ health ทั้งสองแอป เมื่อผ่านแล้วบันทึก release ใหม่ และเปิด worker หากใช้งาน
+ตรวจ login, รายงาน, สต๊อก, migration และ health ทั้งสองแอป เมื่อผ่านแล้วจึงคัดลอก release-sha.txt ของรุ่นใหม่ไปทับไฟล์ current-release ตามวิธี C5 แล้วเปิด worker หากใช้งาน
 
 ~~~sh
-printf '%s\n' "$release" > current-release
-# หากเปิดใช้งาน worker ตาม E2
+cd /volume1/docker/KindleCloverApp && \
+  test ! -d current-release && \
+  cp "/volume1/docker/kindle-releases/$release/release-sha.txt" current-release && \
+  cat current-release
+~~~
+
+เมื่อผลของ cat ตรงกับ SHA ใหม่ ให้เปิด worker หากใช้งานตาม E2
+
+~~~sh
 dc --profile notifications up -d --no-build --pull never worker
 ~~~
 
