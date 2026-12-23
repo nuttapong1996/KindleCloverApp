@@ -22,7 +22,7 @@ export function discordSender(webhook: string): Send {
   };
 }
 
-async function deliver(send: Send, text: string): Promise<Delivery> {
+export async function deliver(send: Send, text: string): Promise<Delivery> {
   try { return await send(text); } catch { return { state: "UNKNOWN" }; }
 }
 

@@ -652,3 +652,31 @@ model ProductionInput {
   @@map("production_inputs")
   @@schema("pos")
 }
+
+model FarmDailySummary {
+  reportDate DateTime          @id @map("report_date") @db.Date
+  content    String
+  state      NotificationState @default(PENDING)
+  claimedAt  DateTime?         @map("claimed_at") @db.Timestamptz(6)
+  sentAt     DateTime?         @map("sent_at") @db.Timestamptz(6)
+  messageId  String?           @map("message_id")
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([state, reportDate])
+  @@map("daily_summaries")
+  @@schema("farm")
+}
+
+model PosDailySummary {
+  reportDate DateTime          @id @map("report_date") @db.Date
+  content    String
+  state      NotificationState @default(PENDING)
+  claimedAt  DateTime?         @map("claimed_at") @db.Timestamptz(6)
+  sentAt     DateTime?         @map("sent_at") @db.Timestamptz(6)
+  messageId  String?           @map("message_id")
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([state, reportDate])
+  @@map("daily_summaries")
+  @@schema("pos")
+}

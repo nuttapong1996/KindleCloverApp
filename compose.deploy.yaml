@@ -95,6 +95,7 @@ services:
       POS_DATABASE_URL: ${POS_DATABASE_URL:?Set POS_DATABASE_URL}
       FARM_DISCORD_WEBHOOK_URL: ${FARM_DISCORD_WEBHOOK_URL:-}
       POS_DISCORD_WEBHOOK_URL: ${POS_DISCORD_WEBHOOK_URL:-}
+      DISCORD_DAILY_SUMMARY_TIME: ${DISCORD_DAILY_SUMMARY_TIME:-}
     depends_on:
       postgres:
         condition: service_healthy
