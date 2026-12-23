@@ -13,7 +13,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const range = parsed.success ? parsed.data : { from: today, to: today };
   const filtered = Boolean(query.from || query.to) && parsed.success;
   const rows = await harvests().summary(filtered ? range : undefined);
-  return <section><div className="page-heading"><h1>รายงานผลผลิตและต้นทุน</h1></div>
+  return <section><div className="page-heading"><h1>รายงานผลผลิตและต้นทุน</h1><a className="outline-button" href={filtered ? `/api/reports/csv?from=${range.from}&to=${range.to}` : "/api/reports/csv"} download>ส่งออก CSV</a></div>
     <form className="catalog-editor" method="get"><div className="editor-fields">
       <div className="editor-field"><label htmlFor="from">ตั้งแต่</label><input id="from" name="from" type="date" required defaultValue={range.from} /></div>
       <div className="editor-field"><label htmlFor="to">ถึง</label><input id="to" name="to" type="date" required defaultValue={range.to} /></div>

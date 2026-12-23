@@ -24,7 +24,9 @@ type Authorization = {
 const headers = { "Cache-Control": "private, no-store" };
 const json = (value: unknown, status = 200) => Response.json(value, { status, headers });
 
-export async function authenticatedJson(request: Request, authorization: Authorization, operation: (context: { userId: string; input: unknown }) => Promise<unknown>, status = 200) {
+type RequestContext = { userId: string; input: unknown };
+
+async function authenticatedRequest(request: Request, authorization: Authorization, operation: (context: RequestContext) => Promise<Response>) {
   try {
     const user = await authorization.getUser();
     if (!user?.id) return json({ error: "กรุณาเข้าสู่ระบบ" }, 401);
@@ -36,12 +38,20 @@ export async function authenticatedJson(request: Request, authorization: Authori
       }
       try { input = await request.json(); } catch { return json({ error: "ข้อมูล JSON ไม่ถูกต้อง" }, 400); }
     }
-    return json(await operation({ userId: user.id, input }), status);
+    return await operation({ userId: user.id, input });
   } catch (error) {
     if (error instanceof CatalogError) return json({ error: error.message, fields: error.fields }, error.status);
     console.error("Business request failed:", error instanceof Error ? error.name : "Unknown error");
     return json({ error: "ไม่สามารถดำเนินการได้ กรุณาลองใหม่" }, 500);
   }
+}
+
+export function authenticatedJson(request: Request, authorization: Authorization, operation: (context: RequestContext) => Promise<unknown>, status = 200) {
+  return authenticatedRequest(request, authorization, async context => json(await operation(context), status));
+}
+
+export function authenticatedResponse(request: Request, authorization: Authorization, operation: (context: RequestContext) => Promise<Response>) {
+  return authenticatedRequest(request, authorization, operation);
 }
 
 export function catalogHandlers(dependencies: Authorization & { resource: () => CatalogResource }) {
