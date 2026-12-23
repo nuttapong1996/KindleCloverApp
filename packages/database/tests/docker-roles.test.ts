@@ -5,14 +5,13 @@ import { PGlite } from "@electric-sql/pglite";
 
 const root = new URL("../../../", import.meta.url);
 
-test("production database roles isolate Farm, POS, and read-only backup", async () => {
+test("production database roles isolate Farm and POS", async () => {
   const db = new PGlite();
   try {
     await db.exec(`
       CREATE ROLE kindle_migrator LOGIN;
       CREATE ROLE kindle_farm LOGIN;
       CREATE ROLE kindle_pos LOGIN;
-      CREATE ROLE kindle_backup LOGIN;
       ALTER DATABASE postgres OWNER TO kindle_migrator;
       REVOKE CREATE ON SCHEMA public FROM PUBLIC;
       SET ROLE kindle_migrator;
@@ -44,12 +43,7 @@ test("production database roles isolate Farm, POS, and read-only backup", async 
     assert.deepEqual((await db.query("SELECT pos.lock_farm_transfer_cycle(gen_random_uuid()) AS locked")).rows, [{ locked: false }]);
     await db.exec("INSERT INTO pos.categories(name) VALUES ('Demo')");
     await assert.rejects(db.query("SELECT * FROM farm.plots"), { code: "42501" });
-    await db.exec("RESET ROLE; SET ROLE kindle_backup");
-    for (const table of ["shared.users", "farm.plots", "pos.categories", "public._prisma_migrations", "farm.future_table", "pos.farm_transfers", "pos.farm_transfer_sources", "farm.transferred_cycles", "farm.daily_summaries", "pos.daily_summaries", "pos.production_batches", "pos.recipes"]) {
-      await db.query(`SELECT * FROM ${table}`);
-    }
-    await assert.rejects(db.query("SELECT pos.lock_farm_transfer_cycle(gen_random_uuid())"), { code: "42501" });
-    await assert.rejects(db.query("DELETE FROM pos.categories"), { code: "42501" });
+    await assert.rejects(db.query("SELECT * FROM public._prisma_migrations"), { code: "42501" });
     await assert.rejects(db.exec("CREATE TABLE public.unauthorized (id int)"), { code: "42501" });
   } finally {
     await db.close();

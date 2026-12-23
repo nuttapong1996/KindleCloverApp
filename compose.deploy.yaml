@@ -29,10 +29,9 @@ services:
       MIGRATOR_PASSWORD: ${MIGRATOR_PASSWORD:?Set MIGRATOR_PASSWORD}
       FARM_DB_PASSWORD: ${FARM_DB_PASSWORD:?Set FARM_DB_PASSWORD}
       POS_DB_PASSWORD: ${POS_DB_PASSWORD:?Set POS_DB_PASSWORD}
-      BACKUP_DB_PASSWORD: ${BACKUP_DB_PASSWORD:?Set BACKUP_DB_PASSWORD}
       TZ: Asia/Bangkok
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - ${POSTGRES_DATA_SOURCE:-postgres_data}:/var/lib/postgresql/data
       - ./docker/init-production.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
     healthcheck:
       test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
@@ -102,64 +101,6 @@ services:
       migrate:
         condition: service_completed_successfully
     networks: [database, worker-egress]
-  backup:
-    image: postgres:17-alpine
-    profiles: [ops]
-    entrypoint: [sh, /scripts/backup.sh]
-    restart: "no"
-    environment:
-      PGHOST: postgres
-      PGDATABASE: kindle_clover
-      PGUSER: kindle_backup
-      PGPASSWORD: ${BACKUP_DB_PASSWORD:?Set BACKUP_DB_PASSWORD}
-    volumes:
-      - type: bind
-        source: ${BACKUP_DIR:?Set BACKUP_DIR}
-        target: /backups
-        bind:
-          create_host_path: false
-      - ./docker/backup.sh:/scripts/backup.sh:ro
-    depends_on:
-      postgres:
-        condition: service_healthy
-    networks: [database]
-  restore-db:
-    image: postgres:17-alpine
-    profiles: [restore]
-    environment:
-      POSTGRES_DB: kindle_restore_test
-      POSTGRES_USER: restore_test
-      POSTGRES_PASSWORD: ${RESTORE_TEST_PASSWORD:-}
-    tmpfs:
-      - /var/lib/postgresql/data
-    healthcheck:
-      test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-      interval: 5s
-      timeout: 5s
-      retries: 12
-    networks: [restore]
-  restore-test:
-    image: postgres:17-alpine
-    profiles: [restore]
-    entrypoint: [sh, /scripts/restore-test.sh]
-    restart: "no"
-    environment:
-      PGHOST: restore-db
-      PGDATABASE: kindle_restore_test
-      PGUSER: restore_test
-      PGPASSWORD: ${RESTORE_TEST_PASSWORD:-}
-    volumes:
-      - type: bind
-        source: ${BACKUP_DIR:?Set BACKUP_DIR}
-        target: /backups
-        read_only: true
-        bind:
-          create_host_path: false
-      - ./docker/restore-test.sh:/scripts/restore-test.sh:ro
-    depends_on:
-      restore-db:
-        condition: service_healthy
-    networks: [restore]
 
 volumes:
   postgres_data:
@@ -169,6 +110,4 @@ networks:
   tunnel:
     external: true
     name: ${CLOVER_TUNNEL_NETWORK:?Set CLOVER_TUNNEL_NETWORK}
-  restore:
-    internal: true
   worker-egress: {}

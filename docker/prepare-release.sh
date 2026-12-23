@@ -59,8 +59,11 @@ for service in compose["services"].values():
         raise ValueError(f"Unexpected release image: {image}")
     service["image"] = image.removesuffix(":prod") + ":" + release
     service["pull_policy"] = "never"
-    for mount in service.get("volumes", []):
-        if mount.get("type") == "bind" and mount["source"].startswith("./docker/"):
+    for index, mount in enumerate(service.get("volumes", [])):
+        # Compose resolves the source as a named volume or a host path at deploy time.
+        if mount["source"] == "${POSTGRES_DATA_SOURCE:-postgres_data}":
+            service["volumes"][index] = f'{mount["source"]}:{mount["target"]}'
+        elif mount.get("type") == "bind" and mount["source"].startswith("./docker/"):
             mount["source"] = (
                 "${RELEASE_ROOT:?Set RELEASE_ROOT}/" + release + "/" + mount["source"][2:]
             )
@@ -78,7 +81,7 @@ for volume in compose["volumes"].values():
 PY
 
 mkdir "$stage/docker"
-cp docker/init-production.sh docker/backup.sh docker/restore-test.sh "$stage/docker/"
+cp docker/init-production.sh "$stage/docker/"
 cp .env.deploy.example "$stage/.env.deploy.example"
 printf '\nRELEASE_ROOT=/volume1/docker/kindle-releases\n' >> "$stage/.env.deploy.example"
 printf '%s\n' "$release" > "$stage/release-sha.txt"
