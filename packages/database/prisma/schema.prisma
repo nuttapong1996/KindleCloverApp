@@ -124,6 +124,7 @@ model User {
   sales          Sale[]
   voids          SaleVoid[]
   incomeExpenses IncomeExpense[]
+  farmTransfers FarmTransfer[]
 
   @@map("users")
   @@schema("shared")
@@ -356,6 +357,7 @@ model Receipt {
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   createdBy   User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
   items       ReceiptItem[]
+  farmTransfer FarmTransfer?
 
   @@index([receivedAt])
   @@map("receipts")
@@ -523,4 +525,31 @@ model LoginAttempt {
   @@index([windowStartedAt])
   @@map("login_attempts")
   @@schema("shared")
+}
+
+enum FarmTransferStatus {
+  PENDING
+  COMPLETED
+  FAILED
+
+  @@schema("pos")
+}
+
+model FarmTransfer {
+  id               String             @id @db.Uuid
+  cycleId          String             @map("cycle_id") @db.Uuid
+  productId        String             @map("product_id") @db.Uuid
+  quantityKg       Decimal            @map("quantity_kg") @db.Decimal(12, 3)
+  expectedUnitCost Decimal            @map("expected_unit_cost") @db.Decimal(16, 6)
+  status           FarmTransferStatus @default(PENDING)
+  receiptId        String?            @unique @map("receipt_id") @db.Uuid
+  error            String?
+  createdById      String             @map("created_by_id") @db.Uuid
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  receipt          Receipt?           @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  createdBy        User               @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([cycleId, status])
+  @@map("farm_transfers")
+  @@schema("pos")
 }

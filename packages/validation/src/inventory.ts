@@ -18,3 +18,11 @@ export const receiptSchema = z.strictObject({
 });
 export const pageSchema = z.coerce.number().int().min(1).max(1000000);
 export type ReceiptInput = z.infer<typeof receiptSchema>;
+
+export const farmTransferSchema = z.strictObject({
+  requestId: z.uuid().transform(value => value.toLowerCase()),
+  cycleId: z.uuid().transform(value => value.toLowerCase()),
+  productId: z.uuid().transform(value => value.toLowerCase()),
+  quantityKg: receiptLineSchema.shape.quantity,
+  expectedUnitCost: receiptLineSchema.shape.unitCost,
+});

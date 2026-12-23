@@ -43,6 +43,41 @@ function existingReceipt(receipt: ReceiptRow, requestHash: string) {
   return receiptDto(receipt);
 }
 
+// Called inside the owning transaction, including Farm transfers.
+export async function writeReceipt(tx: Prisma.TransactionClient, normalized: Omit<ReturnType<typeof canonicalReceipt>, "source"> & { source: "PURCHASE" | "SELF_PRODUCED" | "FARM_TRANSFER" }, requestId: string, requestHash: string, actorId: string) {
+  const receivedAt = new Date(normalized.receivedAt);
+  // The unique request ID claims this operation before any balances change.
+  const receipt = await tx.receipt.create({ data: {
+    receiptNo: `RC-${bangkokDate(receivedAt).replaceAll("-", "")}-${requestId.replaceAll("-", "")}`,
+    receivedAt, source: normalized.source, reference: normalized.reference, requestId, requestHash, createdById: actorId,
+  } });
+  const locked = await lockStockBalances(tx, normalized.items.map(item => item.productId));
+  const lines = normalized.items.map((item, lineNo) => {
+    const stock = locked.get(item.productId)!;
+    if (stock.product.baseUnit !== item.baseUnit) throw new CatalogError(409, "หน่วยฐานสินค้าเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่", { items: "ตรวจสอบหน่วยฐานของ SKU" });
+    if (normalized.source === "FARM_TRANSFER" && !stock.product.active) throw new CatalogError(409, "สินค้าไม่ได้เปิดขายแล้ว");
+    const value = receiptLineValue(item.quantity, item.unitCost, item.allocatedCost);
+    stock.quantity = stock.quantity.plus(item.quantity);
+    stock.inventoryValue = stock.inventoryValue.plus(value);
+    return { item, lineNo, stock, value };
+  });
+  const totals = new Map([...locked].map(([productId, stock]) => [productId, stockTotals(stock.quantity, stock.inventoryValue)]));
+  for (const { item, lineNo, stock, value } of lines) {
+    await tx.receiptItem.create({ data: {
+      receiptId: receipt.id, productId: item.productId, lineNo, productNameSnapshot: stock.product.name,
+      skuSnapshot: stock.product.sku, unitSnapshot: stock.product.baseUnit, quantity: item.quantity, unitCost: item.unitCost, allocatedCost: item.allocatedCost,
+    } });
+    await tx.stockMovement.create({ data: {
+      productId: item.productId, type: "RECEIPT", quantityDelta: item.quantity, valueDelta: value.toFixed(6),
+      sourceType: "RECEIPT", sourceId: receipt.id, sourceLine: lineNo, requestId, createdById: actorId,
+    } });
+  }
+  for (const [productId, data] of totals) {
+    await tx.stockBalance.update({ where: { productId }, data });
+  }
+  return receiptDto(await tx.receipt.findUniqueOrThrow({ where: { id: receipt.id }, include: receiptInclude }));
+}
+
 export function posInventory(db: PrismaClient, now: () => Date = () => new Date()) {
   return {
     async balances() {
@@ -66,35 +101,7 @@ export function posInventory(db: PrismaClient, now: () => Date = () => new Date(
       return catalogWrite(async () => {
         try {
           return await db.$transaction(async tx => {
-            // The unique request ID claims this operation before any balances change.
-            const receipt = await tx.receipt.create({ data: {
-              receiptNo: `RC-${bangkokDate(receivedAt).replaceAll("-", "")}-${data.requestId.replaceAll("-", "")}`,
-              receivedAt, source: data.source, reference: data.reference, requestId: data.requestId, requestHash, createdById: actorId,
-            } });
-            const locked = await lockStockBalances(tx, normalized.items.map(item => item.productId));
-            const lines = normalized.items.map((item, lineNo) => {
-              const stock = locked.get(item.productId)!;
-              if (stock.product.baseUnit !== item.baseUnit) throw new CatalogError(409, "หน่วยฐานสินค้าเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่", { items: "ตรวจสอบหน่วยฐานของ SKU" });
-              const value = receiptLineValue(item.quantity, item.unitCost, item.allocatedCost);
-              stock.quantity = stock.quantity.plus(item.quantity);
-              stock.inventoryValue = stock.inventoryValue.plus(value);
-              return { item, lineNo, stock, value };
-            });
-            const totals = new Map([...locked].map(([productId, stock]) => [productId, stockTotals(stock.quantity, stock.inventoryValue)]));
-            for (const { item, lineNo, stock, value } of lines) {
-              await tx.receiptItem.create({ data: {
-                receiptId: receipt.id, productId: item.productId, lineNo, productNameSnapshot: stock.product.name,
-                skuSnapshot: stock.product.sku, unitSnapshot: stock.product.baseUnit, quantity: item.quantity, unitCost: item.unitCost, allocatedCost: item.allocatedCost,
-              } });
-              await tx.stockMovement.create({ data: {
-                productId: item.productId, type: "RECEIPT", quantityDelta: item.quantity, valueDelta: value.toFixed(6),
-                sourceType: "RECEIPT", sourceId: receipt.id, sourceLine: lineNo, requestId: data.requestId, createdById: actorId,
-              } });
-            }
-            for (const [productId, data] of totals) {
-              await tx.stockBalance.update({ where: { productId }, data });
-            }
-            return receiptDto(await tx.receipt.findUniqueOrThrow({ where: { id: receipt.id }, include: receiptInclude }));
+            return writeReceipt(tx, normalized, data.requestId, requestHash, actorId);
           }, { maxWait: 10_000, timeout: 30_000 });
         } catch (error) {
           if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {

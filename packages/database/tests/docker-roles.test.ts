@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -17,7 +17,8 @@ test("production database roles isolate Farm, POS, and read-only backup", async 
       REVOKE CREATE ON SCHEMA public FROM PUBLIC;
       SET ROLE kindle_migrator;
     `);
-    for (const directory of ["202612220001_initial", "202612220002_auth", "202612220003_cycles_inventory"]) {
+    const migrations = await readdir(new URL("packages/database/prisma/migrations/", root), { withFileTypes: true });
+    for (const directory of migrations.filter(entry => entry.isDirectory()).map(entry => entry.name).sort()) {
       await db.exec(await readFile(new URL(`packages/database/prisma/migrations/${directory}/migration.sql`, root), "utf8"));
     }
     await db.exec("CREATE TABLE public._prisma_migrations (id text PRIMARY KEY)");
@@ -27,6 +28,8 @@ test("production database roles isolate Farm, POS, and read-only backup", async 
     await db.exec("SET ROLE kindle_farm");
     assert.equal((await db.query("SELECT email FROM shared.users")).rows.length, 1);
     await db.exec("INSERT INTO farm.plots(code,method) VALUES ('A','SOIL')");
+    await db.query("SELECT * FROM farm.transferred_cycles");
+    await assert.rejects(db.query("SELECT pos.lock_farm_transfer_cycle(gen_random_uuid())"), { code: "42501" });
     await db.exec("INSERT INTO farm.future_table(value) VALUES ('future')");
     await db.exec("INSERT INTO shared.login_attempts(bucket_key,window_started_at,attempts) VALUES ('demo',now(),1)");
     await db.exec("UPDATE shared.login_attempts SET attempts=2 WHERE bucket_key='demo'");
@@ -34,10 +37,12 @@ test("production database roles isolate Farm, POS, and read-only backup", async 
     await assert.rejects(db.query("SELECT * FROM pos.products"), { code: "42501" });
     await assert.rejects(db.exec("CREATE TABLE farm.unauthorized (id int)"), { code: "42501" });
     await db.exec("RESET ROLE; SET ROLE kindle_pos");
+    await db.query("SELECT * FROM pos.farm_transfer_sources");
+    assert.deepEqual((await db.query("SELECT pos.lock_farm_transfer_cycle(gen_random_uuid()) AS locked")).rows, [{ locked: false }]);
     await db.exec("INSERT INTO pos.categories(name) VALUES ('Demo')");
     await assert.rejects(db.query("SELECT * FROM farm.plots"), { code: "42501" });
     await db.exec("RESET ROLE; SET ROLE kindle_backup");
-    for (const table of ["shared.users", "farm.plots", "pos.categories", "public._prisma_migrations", "farm.future_table"]) {
+    for (const table of ["shared.users", "farm.plots", "pos.categories", "public._prisma_migrations", "farm.future_table", "pos.farm_transfers", "pos.farm_transfer_sources", "farm.transferred_cycles"]) {
       await db.query(`SELECT * FROM ${table}`);
     }
     await assert.rejects(db.query("DELETE FROM pos.categories"), { code: "42501" });

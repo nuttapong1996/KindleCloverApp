@@ -56,6 +56,10 @@ export function farmLogs(db: PrismaClient, now = () => new Date()) {
       },
     },
     costs: {
+      async transferredCycleIds() {
+        const rows = await db.$queryRaw<{ cycle_id: string }[]>`SELECT cycle_id FROM farm.transferred_cycles`;
+        return rows.map(row => row.cycle_id);
+      },
       async list() { return (await db.farmCost.findMany({ include, orderBy: [{ onDate: "desc" }, { createdAt: "desc" }] })).map(costDto); },
       async create(input: unknown, actor: string) {
         const { requestId, ...data } = parseCatalogInput(farmCostSchema, input);
@@ -68,6 +72,8 @@ export function farmLogs(db: PrismaClient, now = () => new Date()) {
               await checkCycle(tx, data.cycleId, data.onDate, bangkokDate(now()));
               const original = await tx.farmCost.findUnique({ where: { requestId }, include });
               if (original) return replay(costDto(original), data);
+              const [transfer] = await tx.$queryRaw<{ cycle_id: string }[]>`SELECT cycle_id FROM farm.transferred_cycles WHERE cycle_id = ${data.cycleId}::uuid`;
+              if (transfer) throw new CatalogError(409, "รอบนี้โอนผลผลิตแล้ว ต้นทุนถูกสรุปเรียบร้อย");
               return costDto(await tx.farmCost.create({ data: { ...data, onDate: dateOnly(data.onDate), requestId, createdById }, include }));
             });
           } catch (error) {
