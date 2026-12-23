@@ -1,6 +1,6 @@
 # คู่มือเตรียมโค้ดสู่ Production และ Deploy จริง
 
-**Kindle Clover Farm & POS — Mini PC / Xpenology**
+**Kindle Clover Farm & POS — Build บน Mac / Deploy บน Mini PC**
 
 รุ่นอ้างอิงสำหรับคู่มือนี้ 0e0f17a (23 ธันวาคม 2569) · PostgreSQL 17 · Node.js 22 · Next.js 16 · Docker Compose
 
@@ -11,13 +11,15 @@
 | ขั้น | สถานที่ | ผลที่ต้องการ | หน้า |
 |---|---|---|---|
 | A | Mac / เครื่องพัฒนา | ตรวจโค้ดและทดสอบ release ที่เลือก | 2–3 |
-| B | Mini PC | เตรียม Docker, พื้นที่ backup, network และ secret | 4–7 |
-| C | Mini PC | Build image AMD64, migrate และเปิดสองแอป | 8–9 |
-| D | Cloudflare | ตั้ง HTTPS hostnames และ Access | 10 |
-| E | Mini PC / iPhone | ตรวจบัญชี สิทธิ์ ธุรกรรม และเปิดใช้ | 11–12 |
-| F | หลังเปิดใช้ | Backup/restore ตรวจสุขภาพระบบ และอัปเกรด | 13–16 |
+| B | Mac | เข้าใจระบบและ Build Release Bundle สำหรับ AMD64 | 4–5 |
+| C | Mini PC | เตรียม runtime, รับและโหลด release, deploy ผ่าน Terminal หรือ Portainer | 6–11 |
+| D | Cloudflare | ตั้ง HTTPS hostnames และ Access | 12 |
+| E | Mini PC / iPhone | ตรวจบัญชี สิทธิ์ ธุรกรรม และเปิดใช้ | 13–14 |
+| F | หลังเปิดใช้ | Backup/restore ตรวจสุขภาพระบบ และอัปเกรด | 15–18 |
 
 > **สถานะปัจจุบัน:** รุ่นล่าสุดผ่าน automated tests 69/69, Docker ARM64/AMD64, migration 7 รายการ และ backup/restore ข้ามสถาปัตยกรรมตรงกันครบ 31 ตารางในชุดทดสอบบน Mac แล้ว ยังต้องตรวจเครื่อง Mini PC จริง, HTTPS domain, iPhone จริง และ Discord webhook จริงก่อนเปิดบริการ
+
+**รูปแบบการปล่อยรุ่น:** Mac สร้าง Farm, POS, migration เป็น linux/amd64 พร้อมรวม PostgreSQL image และไฟล์ deploy เป็น release bundle เดียว ส่งผ่าน LAN ไป Mini PC โหลดด้วย Docker แล้วเลือก deploy ผ่าน Terminal หรือ Portainer Docker Standalone
 
 **วิธีอ่านคู่มือ:** ตัวอย่างใช้ path และ domain สมมติ ให้แทนค่าตามเครื่องจริงก่อนรัน คำสั่งในส่วน Mac กับ Mini PC ถูกระบุแยกกัน ไฟล์ Markdown ฉบับนี้เหมาะสำหรับคัดลอกคำสั่ง ส่วน PDF เหมาะสำหรับอ่านและพิมพ์
 
@@ -120,70 +122,115 @@ Worker เข้าถึง DB ผ่าน role ของแต่ละแอ
 
 | Service / image | หน้าที่ |
 |---|---|
-| postgres / postgres:17-alpine | PostgreSQL 17, persistent named volume |
-| migrate / kindle-clover-migration:prod | schema migration, grant-runtime, CLI บัญชี |
-| farm-app / kindle-clover-farm:prod | Farm production standalone |
-| pos-app / kindle-clover-pos:prod | POS production standalone |
+| postgres / kindle-clover-postgres:<SHA> | PostgreSQL 17, persistent named volume |
+| migrate / kindle-clover-migration:<SHA> | schema migration, grant-runtime, CLI บัญชี |
+| farm-app / kindle-clover-farm:<SHA> | Farm production standalone |
+| pos-app / kindle-clover-pos:<SHA> | POS production standalone |
 | worker / migration image | Discord worker (profile notifications) |
 | backup / PostgreSQL image | archive ผ่าน read-only role (profile ops) |
 | restore-db + restore-test | ทดสอบกู้คืนบน tmpfs แยก (profile restore) |
 
 ### โครงสร้างไฟล์ที่ใช้จริง
 
-- compose.deploy.yaml — production entry point; ไม่ใช้ compose.yaml ของ development
-- docker/Dockerfile — multi-stage build, npm ci, db generate, Next standalone
-- docker/init-production.sh — สร้าง role ครั้งแรกเมื่อ volume ว่าง
-- docker/grant-runtime.sql — ตรวจและกำหนดสิทธิ์หลัง migration/restore
-- packages/database/prisma/migrations/ — migration ทั้ง 7 รายการในรุ่นนี้
+- Mac: compose.deploy.yaml, docker/Dockerfile และ docker/prepare-release.sh ใช้สร้าง release bundle
+- Mini PC: compose.release.yaml (สร้างจาก compose.deploy.yaml) ระบุ image ตาม release SHA และ pull_policy: never
+- Mini PC: docker/init-production.sh, backup.sh, restore-test.sh สำหรับ bind mounts บน host
+- Migration, grant-runtime.sql และโค้ดแอปอยู่ใน image ที่สร้างจาก Mac
 
 อ่านเพิ่มเติม [Docker Compose ใน production](https://docs.docker.com/compose/how-tos/production/) · [Networking in Compose](https://docs.docker.com/compose/how-tos/networking/)
 
 <!-- pagebreak -->
 
-## B2. ตรวจเครื่อง Mini PC และรับ Source Code
+## B2. Build และสร้าง Release Bundle บน Mac
 
-ทำงานใน SSH หรือ terminal ของ DSM/Xpenology ด้วยบัญชีผู้ดูแลที่ได้รับอนุญาตให้ใช้ Docker ตรวจเวอร์ชัน Container Manager และการรองรับ Compose v2/BuildKit ของเครื่องจริงก่อน
+เปิด Docker Desktop รุ่นที่รองรับ Buildx และ Docker Engine API 1.49 ขึ้นไป (ตรวจจาก docker version) ใช้ Python 3.9 ขึ้นไป และ checkout commit ที่ผ่าน A1/A2 รวมถึงสคริปต์ prepare-release.sh ลงใน Git แล้ว
+
+~~~sh
+git status --short
+git rev-parse HEAD
+docker version
+docker buildx version
+docker buildx inspect --bootstrap
+python3 --version
+sh docker/prepare-release.sh
+~~~
+
+สคริปต์ทำงานบน Mac โดยอัตโนมัติ
+
+1. Build migration, farm และ pos ด้วย docker buildx build --platform linux/amd64 --load
+2. ดึง PostgreSQL 17 image สำหรับ AMD64 แล้วติด tag ของ release เดียวกัน
+3. กำหนด tag ของทั้ง 4 images เป็น full commit SHA และตรวจสถาปัตยกรรม
+4. สร้าง compose.release.yaml จาก compose.deploy.yaml โดยใช้ image ที่มีอยู่ (pull_policy: never) กำหนด bind mount จาก RELEASE_ROOT และคง network, profile, migration และ volume เดิม
+5. Export ทั้ง 4 images เป็น tar พร้อมไฟล์ config และสคริปต์ที่ Mini PC ต้องใช้ ตรวจความครบด้วย SHA256SUMS
+
+### ไฟล์ที่ได้รับ
+
+~~~sh
+release=$(git rev-parse HEAD)
+ls -lah "$HOME/kindle-releases/$release"
+~~~
+
+Bundle อยู่ที่ ~/kindle-releases/<full-commit-SHA>/ มีไฟล์ครบตาม C1 ตัวสคริปต์จะไม่เขียนทับ release ที่สร้างเสร็จแล้ว เก็บ archive เดิมไว้สำหรับ rollback/recovery
+
+เมื่อสร้าง bundle สำเร็จแล้ว ให้ไปเตรียม Mini PC ตาม C1–C3 จากนั้นโอนและโหลดไฟล์ตาม C4
+
+[Buildx build](https://docs.docker.com/reference/cli/docker/buildx/build/) · [Image save](https://docs.docker.com/reference/cli/docker/image/save/)
+
+<!-- pagebreak -->
+
+## C1. เตรียม Mini PC สำหรับรับ Release
+
+ทำงานผ่าน SSH/Terminal ด้วยบัญชีที่ได้รับอนุญาตให้ใช้ Docker เครื่อง Mini PC ต้องมี Docker Engine, Compose v2 และ Portainer ที่เชื่อมต่อ Docker Standalone engine เดียวกัน (หากจะใช้ Portainer)
 
 ~~~sh
 uname -m
 docker version
 docker compose version
-docker buildx version
-command -v git
-command -v openssl
 docker info --format '{{.Architecture}}'
+command -v openssl
+command -v sha256sum
 df -h
 free -h
 date
 ~~~
 
-ผลที่ต้องการคือ x86_64 หรือ amd64, Docker Engine และ Compose v2 ทำงาน, เวลาเครื่องถูกต้อง และเหลือพื้นที่สำหรับ build cache, image, database และ backup แยกกัน ค่า RAM/พื้นที่ว่างต้องตรวจบนเครื่องจริง หลีกเลี่ยงการ build พร้อมงานหนักบน HDD/RAM ของเครื่อง
+ผลที่ต้องการคือ x86_64 หรือ amd64 มีพื้นที่สำหรับ archive, image ที่โหลดแล้ว, database และ backup ตรวจเวลาเครื่องและสิทธิ์เข้าถึง Docker
 
-### เตรียม repository
-
-ตัวอย่าง path บน DSM คือ /volume1/docker/KindleCloverApp ให้ใช้ volume และสิทธิ์ที่มีอยู่จริง
+### เตรียมโฟลเดอร์บน Mini PC
 
 ~~~sh
-cd /volume1/docker
-git clone https://github.com/nuttapong1996/KindleCloverApp.git
-cd KindleCloverApp
-git fetch origin main
-git checkout --detach 0e0f17a3d3a6ad710d40b49bcaf94ea70ac65f24
-git rev-parse HEAD
-git status --short
+mkdir -p /volume1/docker/KindleCloverApp
+mkdir -p /volume1/docker/kindle-releases
+cd /volume1/docker/KindleCloverApp
 ~~~
 
-หากใช้ revision ใหม่ที่ผ่านการทดสอบแล้ว ให้แทน SHA ข้างต้น หาก repo เป็น private ให้ใช้สิทธิ์ Git ที่ผู้ดูแลอนุมัติ เช่น deploy key อ่านอย่างเดียวหรือวิธี authentication ที่ปลอดภัย หรือถ่ายโอน source archive ของ revision เดียวกัน หลีกเลี่ยง token ที่ฝังใน URL หรือ shell history
+~~~text
+/volume1/docker/
+  KindleCloverApp/
+    .env.deploy         # สร้างบน Mini PC (C3)
+    current-release     # SHA ของรุ่นที่เปิดใช้แล้ว
+  kindle-releases/
+    <full-commit-SHA>/
+      kindle-clover-amd64.tar
+      compose.release.yaml
+      release-sha.txt
+      SHA256SUMS
+      .env.deploy.example
+      docker/
+        init-production.sh
+        backup.sh
+        restore-test.sh
+~~~
 
-### วิธีจัดการผ่าน DSM
+โฟลเดอร์ release มาจาก Mac ใน B2 ส่วน KindleCloverApp ใช้เก็บ config และตัวชี้รุ่นปัจจุบันเท่านั้น Mini PC จึงต้องมีเฉพาะ Docker, ไฟล์ใน bundle และค่า environment สำหรับ runtime
 
-แนะนำใช้ Compose CLI สำหรับโปรเจกต์นี้ เพื่อระบุไฟล์ compose.deploy.yaml, --env-file .env.deploy และ project name ได้ชัดเจน Container Manager สามารถตรวจ Project, Containers, Logs และ resource usage ได้ตามรุ่นที่รองรับ ใช้คำสั่ง/เมนู Stop เมื่อต้องหยุดบริการ และเก็บ volume ไว้ หากไม่แน่ใจเมนู Clean/Delete ให้หลีกเลี่ยงบนฐานข้อมูลจริง
+เปิด Portainer แล้วเลือก environment ของ Mini PC ชนิด Docker Standalone ตรวจว่า Images, Containers และ Networks ตรงกับคำสั่ง Docker ใน Terminal ใช้ชื่อ stack kindle-clover-prod ทั้งสองวิธี เพื่อให้ใช้ volume เดิมเมื่ออัปเกรด
 
-[คู่มือ Synology Container Manager — Project](https://kb.synology.com/en-global/DSM/help/ContainerManager/docker_project)
+[Portainer — Add a new stack](https://docs.portainer.io/user/docker/stacks/add)
 
 <!-- pagebreak -->
 
-## B3. เตรียม Network และพื้นที่ Backup
+## C2. เตรียม Runtime Network และพื้นที่ Backup
 
 โปรเจกต์ต้องเข้าถึง cloudflared เดิมผ่าน external Docker network ที่ใช้ร่วมกันเท่านั้น ให้ใช้เครือข่ายที่มีอยู่และเหมาะกับ Cloudflare Tunnel หรือสร้าง bridge network เฉพาะเมื่อจำเป็น
 
@@ -201,7 +248,7 @@ docker network create kindle-clover-tunnel
 docker network connect kindle-clover-tunnel cloudflared-existing
 ~~~
 
-ใช้คำสั่ง connect เฉพาะ container ที่ยังไม่ได้เชื่อม ตรวจจาก docker network inspect หลังดำเนินการ ไม่ต้องเชื่อม cloudflared เข้ากับ internal database network หลีกเลี่ยงการให้หลาย stack ที่มีชื่อ service farm-app/pos-app ซ้ำกันอยู่บน network เดียวกับ tunnel
+ใน Portainer ตรวจหรือสร้าง bridge network ได้จาก Networks และเชื่อม cloudflared ที่ Containers → container เดิม → Connected networks หากใช้ Terminal ให้ใช้คำสั่ง connect เฉพาะ container ที่ยังไม่ได้เชื่อม ตรวจจาก docker network inspect หลังดำเนินการ ไม่ต้องเชื่อม cloudflared เข้ากับ internal database network หลีกเลี่ยงการให้หลาย stack ที่มีชื่อ service farm-app/pos-app ซ้ำกันอยู่บน network เดียวกับ tunnel
 
 ### เตรียมพื้นที่ backup แยกจากฐานข้อมูล
 
@@ -221,13 +268,14 @@ ls -ld /volumeUSB1/usbshare/kindle-backups
 
 <!-- pagebreak -->
 
-## B4. สร้างไฟล์ .env.deploy บน Server
+## C3. กำหนด Environment สำหรับ Runtime
 
-ตั้งค่า domain, network และ path จริงก่อนรันบล็อกด้านล่าง ตัวอย่างใช้ openssl สร้าง secret แบบ hex ที่ใช้กับ URL ได้ และสร้างไฟล์ใหม่เฉพาะเมื่อยังไม่มี .env.deploy
+บน Mini PC สร้างไฟล์ .env.deploy ในโฟลเดอร์ config เพื่อใช้ทั้ง Terminal และ Portainer ตั้ง domain, network และ backup path จริงก่อนรัน
 
 ~~~sh
 (
 set -eu
+cd /volume1/docker/KindleCloverApp
 umask 077
 test ! -e .env.deploy || { echo 'env already exists'; exit 1; }
 
@@ -266,6 +314,7 @@ POS_AUTH_SECRET=$pos_secret
 FARM_AUTH_URL=$farm_origin
 POS_AUTH_URL=$pos_origin
 CLOVER_TUNNEL_NETWORK=$tunnel_net
+RELEASE_ROOT=/volume1/docker/kindle-releases
 BACKUP_DIR=$backup_dir
 RESTORE_TEST_PASSWORD=$restore_pw
 FARM_DISCORD_WEBHOOK_URL=
@@ -276,113 +325,115 @@ chmod 600 .env.deploy
 )
 ~~~
 
-ตัวอย่างใช้ path ที่ไม่มีช่องว่าง; หากมีช่องว่างหรืออักขระพิเศษ ให้แก้ไฟล์ตาม syntax dotenv/Compose ตรวจว่ารหัสผ่านใน DB URL ตรงกับ role และ secret ของสองแอปต่างกัน ตั้งค่า HTTPS origin โดยไม่มี path ต่อท้าย เก็บไฟล์นอก Git และจัดสำรอง secret แยกอย่างจำกัดสิทธิ์
-
-อีกวิธีคือ copy .env.deploy.example เป็น .env.deploy แล้วกรอกค่าสมบูรณ์เอง อย่าเปลี่ยนรหัสผ่านที่ใช้แล้วในไฟล์อย่างเดียว เพราะ role ภายในฐานข้อมูลถูกสร้างตอน initialize volume ว่าง
+RELEASE_ROOT ต้องตรงกับตำแหน่ง bundle บน Mini PC ทั้งสองวิธี หากมี .env.deploy เดิม ให้เพิ่ม RELEASE_ROOT โดยคงรหัสผ่านเดิม ตั้ง HTTPS origin โดยไม่มี path และเก็บ secret อย่างจำกัดสิทธิ์
 
 <!-- pagebreak -->
 
-## C1. Build Image บน Mini PC (วิธีแนะนำ)
+## C4. โอนและ Load Image บน Mini PC
 
-เริ่มจาก root ของ repo และใช้ project name เดิมทุกครั้ง เพื่อให้ Compose ใช้ named volume เดียวกัน อย่า export ค่าฐานข้อมูลหรือ auth ของ environment อื่นค้างไว้ใน shell
+### จาก Mac ส่งไปยัง Mini PC
+
+หลังเตรียม Mini PC ตาม C1–C3 แล้ว ใช้ DSM File Station หรือ SFTP ผ่าน LAN โอนทั้งโฟลเดอร์ SHA ไปยัง /volume1/docker/kindle-releases/ รวมไฟล์ซ่อน .env.deploy.example ด้วย ตัวอย่างโอนด้วย SCP จาก Mac เมื่อ Mini PC เปิด SSH
+
+~~~sh
+# บน Mac ที่ root ของ release checkout
+release=$(git rev-parse HEAD)
+# แทน username และ mini-pc.local ด้วยค่าจริง
+scp -r "$HOME/kindle-releases/$release" \
+  username@mini-pc.local:/volume1/docker/kindle-releases/
+~~~
+
+### บน Mini PC ตรวจสอบและ load
+
+เลือก SHA ที่โอนมาจาก Mac แล้วโหลด bundle ชุดเดียวกัน ขั้นตอนนี้ใช้ร่วมกันทั้ง Terminal และ Portainer
 
 ~~~sh
 cd /volume1/docker/KindleCloverApp
+release=FULL_COMMIT_SHA
+(
+set -e
+cd "/volume1/docker/kindle-releases/$release"
+sha256sum -c SHA256SUMS
+test "$(cat release-sha.txt)" = "$release"
+docker image load -i kindle-clover-amd64.tar
+for image in migration farm pos postgres; do
+  test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' \
+    "kindle-clover-$image:$release")" = linux/amd64
+done
+)
+~~~
 
+แทน FULL_COMMIT_SHA ด้วย SHA จริง หาก checksum หรือ architecture ไม่ผ่าน ให้หยุดก่อน deploy
+
+เมื่อโหลดครบแล้ว ให้เลือก deploy ตาม C5 (Terminal) หรือ C6 (Portainer)
+
+[Docker Image load](https://docs.docker.com/reference/cli/docker/image/load/)
+
+<!-- pagebreak -->
+
+## C5. Deploy ผ่าน Terminal
+
+หลังเตรียม runtime ตาม C1–C3 และโหลด image สำเร็จตาม C4 แล้ว ให้ใช้งาน Terminal ในโฟลเดอร์ /volume1/docker/KindleCloverApp โดยคงตัวแปร release เป็น SHA ของ bundle ที่เพิ่งโหลด
+
+### เริ่มบริการผ่าน Docker Compose
+
+~~~sh
 dc() {
   docker compose -p kindle-clover-prod \
-    --env-file .env.deploy -f compose.deploy.yaml "$@"
+    --env-file .env.deploy \
+    -f "/volume1/docker/kindle-releases/$release/compose.release.yaml" "$@"
 }
-
 dc config --quiet
-dc build migrate farm-app pos-app
-~~~
-
-dc เป็น shell function สำหรับ session นี้ เมื่อต้องเปิด terminal ใหม่ ให้ประกาศอีกครั้ง คำสั่ง config --quiet ตรวจ config โดยไม่แสดง environment ที่มี secret
-
-~~~sh
-docker image inspect --format '{{.Os}}/{{.Architecture}}' \
-  kindle-clover-migration:prod kindle-clover-farm:prod \
-  kindle-clover-pos:prod
-~~~
-
-ผลควรเป็น linux/amd64 ทั้งสามตัว หาก build ล้มเหลว ให้ตรวจ BuildKit, พื้นที่ว่าง, npm registry และ log ของขั้นที่ล้มเหลว ก่อนเริ่ม migration
-
-### เริ่มบริการ
-
-~~~sh
-dc up -d --wait farm-app pos-app
+dc up -d --no-build --pull never --wait farm-app pos-app
 dc ps -a
 dc logs --tail=80 migrate
-~~~
-
-ถ้า Compose รุ่นที่ใช้ยังไม่สนับสนุน --wait ให้ใช้ dc up -d farm-app pos-app แล้วตรวจ dc ps -a จนสุขภาพพร้อม
-
-| Service | สถานะที่ต้องการ |
-|---|---|
-| postgres | Up (healthy) |
-| migrate | Exited (0) และ migration/grant สำเร็จ |
-| farm-app / pos-app | Up (healthy) |
-
-รุ่นนี้มี 7 migrations; การพบ migrate Exited (0) เป็นสถานะสำเร็จของ one-shot job หาก migrate ล้มเหลว ให้หยุดและตรวจ log ก่อนเปิดใช้งาน
-
-ยืนยันจำนวน migration ที่เสร็จจาก PostgreSQL ภายในเครื่องโดยใช้ terminal ผู้ดูแล
-
-~~~sh
 dc exec -T postgres psql -X -U kindle_admin -d kindle_clover \
   -c "SELECT count(*) FROM public._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;"
 ~~~
 
-สำหรับ revision อ้างอิง ค่าที่ต้องการคือ 7 และในสถานะ ps ไม่ควรมี host port mapping ของ PostgreSQL
+postgres และสองแอปต้อง Up (healthy) ส่วน migrate ต้อง Exited (0) รุ่นอ้างอิงต้องมี 7 migrations ถ้า Compose ไม่รองรับ --wait ให้ตัดเฉพาะ --wait แล้วตรวจสถานะจนพร้อม
 
-[Docker Compose config](https://docs.docker.com/reference/cli/docker/compose/config/) · [Docker Compose up](https://docs.docker.com/reference/cli/docker/compose/up/) · [Environment variable precedence](https://docs.docker.com/compose/how-tos/environment-variables/envvars-precedence/)
+หลัง deploy สำเร็จ บันทึก SHA เพื่อให้คำสั่งดูแลระบบและ Task Scheduler ใช้รุ่นที่เปิดใช้งานแล้ว
+
+~~~sh
+printf '%s\n' "$release" > current-release
+# เมื่อเปิด Terminal ใหม่ ให้ cd มาที่ KindleCloverApp
+# อ่าน SHA แล้วประกาศ dc function ข้างต้นอีกครั้ง
+release=$(cat current-release)
+~~~
+
+[Compose up](https://docs.docker.com/reference/cli/docker/compose/up/)
 
 <!-- pagebreak -->
 
-## C2. ทางเลือก Build AMD64 จาก Mac
+## C6. Deploy ผ่าน Portainer (Docker Standalone)
 
-หาก Mini PC ใช้เวลา build นานหรือมีข้อจำกัด BuildKit สามารถ build จาก Mac แล้วนำ image archive ไป load บน Server ได้ Source ทั้งฝั่ง build และ Server ต้องเป็น release เดียวกัน
+ใช้ขั้นตอนตรวจและ load ใน C4 ก่อนเริ่ม จากนั้นเลือกวิธี Portainer สำหรับสร้าง stack ครั้งแรก หากใช้ Terminal สร้าง stack แล้ว ให้เลือก stack เดิมใน Portainer เพื่อดู containers, logs และ health
 
-### บน Mac ที่ checkout revision ที่ตรวจแล้ว
+### สร้าง Stack จาก Release ที่โอนมา
 
-~~~sh
-docker buildx build --platform linux/amd64 --load \
-  -f docker/Dockerfile --target migration \
-  -t kindle-clover-migration:prod .
+1. เปิด Portainer เลือก environment ของ Mini PC แล้วเข้า Images ตรวจว่ามีทั้ง migration, farm, pos และ postgres พร้อม tag เป็น SHA ของ release
+2. ไปที่ Stacks → Add stack ตั้งชื่อ kindle-clover-prod เลือก Web editor แล้ววางเนื้อหา compose.release.yaml จาก bundle บน Mac หรือเลือก Upload เพื่ออัปโหลดไฟล์เดียวกัน (ไฟล์เป็น JSON ซึ่ง Compose อ่านเป็น YAML ได้)
+3. ใน Environment variables เลือก Load variables from .env file แล้วนำเข้า .env.deploy ที่สร้างใน C3 ผ่านการโอนไฟล์แบบปลอดภัย หรือกรอกค่าเดียวกันทีละรายการ ตรวจ RELEASE_ROOT, network และ BACKUP_DIR ให้ตรงกับ path บน Mini PC
+4. ตรวจว่า compose มี pull_policy: never และ image tag ตรงกับ SHA ที่ load แล้ว หากมีตัวเลือก Re-pull image ให้ปิด
+5. กด Deploy the stack แล้วเปิดหน้า stack ตรวจสถานะ postgres, migration, farm-app และ pos-app ตาม C5
 
-docker buildx build --platform linux/amd64 --load \
-  -f docker/Dockerfile --target app --build-arg APP=farm \
-  -t kindle-clover-farm:prod .
+### ตรวจหลัง Deploy (Terminal)
 
-docker buildx build --platform linux/amd64 --load \
-  -f docker/Dockerfile --target app --build-arg APP=pos \
-  -t kindle-clover-pos:prod .
-
-docker image inspect --format '{{.Os}}/{{.Architecture}}' \
-  kindle-clover-migration:prod kindle-clover-farm:prod \
-  kindle-clover-pos:prod
-
-docker image save -o /path/to/kindle-clover-amd64.tar \
-  kindle-clover-migration:prod kindle-clover-farm:prod \
-  kindle-clover-pos:prod
-shasum -a 256 /path/to/kindle-clover-amd64.tar
-~~~
-
-แทน /path/to ด้วย directory ที่มีอยู่จริง โอนเฉพาะ image tar และค่า hash ไปยัง Server พร้อม source revision เดียวกัน Image ไม่มีฐานข้อมูลจริงหรือ .env.deploy เพราะ .dockerignore ของ repo ตัดไฟล์ environment ออกจาก build context
-
-### บน Mini PC
+ประกาศ dc function จาก C5 โดยใช้ SHA เดียวกับที่อัปโหลดใน Portainer แล้วรัน
 
 ~~~sh
-sha256sum /path/to/kindle-clover-amd64.tar
-docker image load -i /path/to/kindle-clover-amd64.tar
-dc config --quiet
-dc up -d --no-build --wait farm-app pos-app
 dc ps -a
+dc logs --tail=80 migrate
+dc exec -T postgres psql -X -U kindle_admin -d kindle_clover \
+  -c "SELECT count(*) FROM public._prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL;"
 ~~~
 
-เปรียบเทียบ hash กับค่าจาก Mac ก่อน load และตรวจ image architecture อีกครั้ง Compose จะใช้อิมเมจที่โหลดไว้ ส่วน PostgreSQL ใช้ image postgres:17-alpine ตามสถาปัตยกรรมของเครื่อง
+รุ่นอ้างอิงต้องมี 7 migrations และไม่มี host port mapping ของ PostgreSQL เมื่อผ่านแล้วจึงบันทึก current-release ด้วยคำสั่งใน C5 ส่วน worker, backup และ restore-test เรียกจาก Terminal ด้วย profile ตามหน้าถัดไป
 
-[Buildx build](https://docs.docker.com/reference/cli/docker/buildx/build/) · [Image save](https://docs.docker.com/reference/cli/docker/image/save/) · [Image load](https://docs.docker.com/reference/cli/docker/image/load/)
+**การจัดการ:** เลือกช่องทางหลักในการ deploy หนึ่งช่องทาง Terminal หรือ Portainer สำหรับ stack เดิม งาน CLI เช่น provisioning และ backup ใช้ได้ทั้งสองวิธี หาก Portainer เป็นผู้สร้าง stack ให้อัปเดตผ่าน Editor ของ stack เดิมตาม F2
+
+[Portainer — Add a new stack](https://docs.portainer.io/user/docker/stacks/add) · [Inspect or edit a stack](https://docs.portainer.io/user/docker/stacks/edit)
 
 <!-- pagebreak -->
 
@@ -417,7 +468,7 @@ dc ps -a
 
 ## E1. สร้างบัญชีและเตรียมข้อมูลจริง
 
-ระบบไม่มีหน้าสมัครบัญชี ให้ผู้ดูแลสร้างบัญชีด้วย CLI ผ่าน migration container ที่มีสิทธิ์จัดการบัญชี รันจาก terminal แบบ interactive โดยใช้คำสั่ง dc จากหน้า C1 และใช้ stty ซ่อนการพิมพ์รหัสผ่าน
+ระบบไม่มีหน้าสมัครบัญชี ให้ผู้ดูแลสร้างบัญชีด้วย CLI ผ่าน migration container ที่มีสิทธิ์จัดการบัญชี รันจาก terminal แบบ interactive โดยใช้คำสั่ง dc จากหน้า C5 และใช้ stty ซ่อนการพิมพ์รหัสผ่าน
 
 ~~~sh
 (
@@ -482,7 +533,7 @@ unset account_email
 
 ~~~sh
 dc config --quiet
-dc --profile notifications up -d worker
+dc --profile notifications up -d --no-build --pull never worker
 dc --profile notifications ps
 dc --profile notifications logs --tail=50 worker
 ~~~
@@ -510,8 +561,10 @@ dc --profile ops run --rm backup
 ~~~sh
 set -eu
 cd /volume1/docker/KindleCloverApp
+release=$(cat current-release)
 docker compose -p kindle-clover-prod \
-  --env-file .env.deploy -f compose.deploy.yaml \
+  --env-file .env.deploy \
+  -f "/volume1/docker/kindle-releases/$release/compose.release.yaml" \
   --profile ops run --rm backup
 ~~~
 
@@ -535,46 +588,48 @@ Restore test ใช้ฐาน tmpfs และ network แยกจาก produ
 
 ## F2. อัปเกรด Production รุ่นต่อไป
 
-วาง maintenance window แจ้งผู้ใช้ก่อนหยุดเขียน และเตรียม release ใหม่บนเครื่องพัฒนาให้ผ่านเกณฑ์ A1/A2 บันทึก SHA และ image IDs ของรุ่นเดิมพร้อม archive ที่ตรงกับรุ่นนั้น
-
-~~~sh
-git rev-parse HEAD
-docker image inspect --format '{{.Id}}' \
-  kindle-clover-migration:prod kindle-clover-farm:prod \
-  kindle-clover-pos:prod
-# เก็บ tag ของ image เดิมก่อน build ทับ tag :prod
-old_release=$(git rev-parse --short HEAD)
-for image in migration farm pos; do
-  docker image tag "kindle-clover-$image:prod" \
-    "kindle-clover-$image:rollback-$old_release"
-done
-~~~
+บน Mac ตรวจ release ใหม่ตาม A1/A2 แล้วสร้าง bundle ตาม B2 และโอนไป Mini PC ให้พร้อม ตรวจ SHA256 และ load ตาม C4 ก่อนเปิด maintenance window image แต่ละรุ่นมี tag ตาม commit จึงเก็บรุ่นเก่าไว้ได้พร้อมกัน
 
 ### หยุดการเขียนและสำรองฐานเดิม
 
+บน Mini PC ใช้ current-release เดิมและ dc function จาก C5
+
 ~~~sh
-# หยุด worker หากเปิดใช้งาน และหยุดสองแอป
+cd /volume1/docker/KindleCloverApp
+release=$(cat current-release)
 dc --profile notifications stop worker
 dc stop farm-app pos-app
 dc --profile ops run --rm backup
-# รันทดสอบ restore ด้วย archive ที่เพิ่งสร้างตามหน้า F1
+# รันทดสอบ restore ด้วย archive ที่เพิ่งสร้างตาม F1
 ~~~
 
-ตรวจ archive และผล restore ก่อนเปลี่ยนรุ่น เก็บ volume เดิมไว้ ถ้า backup ไม่ผ่าน ให้แก้ปัญหาก่อนทำ migration
+ตรวจ archive และผล restore เก็บ volume และ release bundle เดิมไว้ ก่อนเปลี่ยน release
+
+### อัปเดตด้วยวิธีที่ใช้สร้าง stack เดิม
+
+**Terminal:** ตั้ง release เป็น SHA ใหม่ที่โหลดแล้ว แล้วใช้ dc function เดิม
 
 ~~~sh
-git status --short
-git fetch origin main
-# เลือก commit SHA ที่ผ่านการทดสอบไว้จริง
-git checkout --detach NEW_RELEASE_SHA
+release=NEW_RELEASE_SHA
 dc config --quiet
-dc build migrate farm-app pos-app
-dc up -d --wait farm-app pos-app
+dc up -d --no-build --pull never --wait farm-app pos-app
 dc ps -a
 dc logs --tail=80 migrate
 ~~~
 
-แทน NEW_RELEASE_SHA ก่อนคัดลอกคำสั่ง ตรวจ migration, health, login, รายงาน และสต๊อก เปิด worker เมื่อผ่านการตรวจแล้ว ถ้าเกิดปัญหาที่จำเป็นต้องย้อน revision ให้พิจารณาความเข้ากันได้ของฐานข้อมูลก่อนสลับ image หาก schema เปลี่ยนหรือข้อมูลมีความเสี่ยง ใช้ขั้นตอนกู้คืนในหน้า F3 แล้วประเมินรายการที่เกิดขึ้นหลัง backup ก่อนสลับกลับ
+**Portainer:** เปิด Stacks → kindle-clover-prod → Editor วางเนื้อหา compose.release.yaml ของ SHA ใหม่ ตรวจ environment เดิมและปิด Re-pull image (ถ้ามี) กด Update the stack แล้วดู migration และ health ตั้งตัวแปร release ใน Terminal ให้ตรงกับ SHA ใหม่เพื่อตรวจด้วย dc
+
+ตรวจ login, รายงาน, สต๊อก, migration และ health ทั้งสองแอป เมื่อผ่านแล้วบันทึก release ใหม่ และเปิด worker หากใช้งาน
+
+~~~sh
+printf '%s\n' "$release" > current-release
+# หากเปิดใช้งาน worker ตาม E2
+dc --profile notifications up -d --no-build --pull never worker
+~~~
+
+หากต้อง rollback ให้พิจารณาความเข้ากันได้ของ schema/data ก่อนสลับไป compose ของ SHA เก่าที่เก็บไว้ (ผ่านช่องทาง deploy เดิม) ถ้า migration เปลี่ยน schema และข้อมูลมีความเสี่ยง ให้กู้คืนตาม F3 แล้วกระทบยอดรายการที่เกิดหลัง backup
+
+[Portainer — Inspect or edit a stack](https://docs.portainer.io/user/docker/stacks/edit)
 
 <!-- pagebreak -->
 
@@ -584,18 +639,22 @@ dc logs --tail=80 migrate
 
 ### สร้าง recovery project แยก
 
-ตัวอย่างนี้ใช้ชื่อ project ใหม่และ volume ใหม่ ใช้ .env.deploy ที่มีรหัสตรงกับฐาน recovery เลือก source checkout ที่ตรงกับ revision ของ archive และ build image รุ่นนั้นก่อน เริ่มเฉพาะ postgres เพื่อให้ init roles แต่ยังไม่รัน migration หรือแอป ตรวจว่าไม่มี recovery project/volume ชื่อนี้ที่เก็บข้อมูลอยู่แล้ว เลือกชื่อใหม่หากมีอยู่
+ตัวอย่างนี้ใช้ชื่อ project ใหม่และ volume ใหม่ ใช้ .env.deploy ที่มีรหัสตรงกับฐาน recovery เลือก release bundle ที่ตรงกับ revision ของ backup และโหลด image ที่สร้างจาก Mac ตาม C4 เริ่มเฉพาะ postgres เพื่อให้ init roles แต่ยังไม่รัน migration หรือแอป ตรวจว่าไม่มี recovery project/volume ชื่อนี้ที่เก็บข้อมูลอยู่แล้ว เลือกชื่อใหม่หากมีอยู่
 
 ~~~sh
+cd /volume1/docker/KindleCloverApp
+release=BACKUP_RELEASE_SHA
 rec() {
   docker compose -p kindle-clover-recovery \
-    --env-file .env.deploy -f compose.deploy.yaml "$@"
+    --env-file .env.deploy \
+    -f "/volume1/docker/kindle-releases/$release/compose.release.yaml" "$@"
 }
-# ใช้ checkout ตรง revision ที่บันทึกไว้กับ archive
-# แทน BACKUP_RELEASE_SHA ก่อนรัน
-git checkout --detach BACKUP_RELEASE_SHA
-rec build migrate farm-app pos-app
-rec up -d --wait postgres
+~~~
+
+แทน BACKUP_RELEASE_SHA ด้วย SHA ที่บันทึกคู่กับ backup ตรวจและ load bundle ตาม C4 ก่อนดำเนินการต่อ
+
+~~~sh
+rec up -d --no-build --pull never --wait postgres
 rec exec -T postgres sh -c '
   PGPASSWORD="$MIGRATOR_PASSWORD" psql -X -At \
     -v ON_ERROR_STOP=1 -h 127.0.0.1 -U kindle_migrator \
@@ -617,13 +676,13 @@ rec exec -T postgres sh -c '
     --exit-on-error --single-transaction \
     --no-owner --no-privileges
 ' < "$archive"
-# ใช้ source และ migration image ตรง revision ของ archive
+# migration image ต้องตรงกับ SHA ของ backup
 rec run --rm --no-deps migrate
 ~~~
 
 แทน ACTUAL.dump ด้วยชื่อที่เลือกจริง การ restore ใช้สิทธิ์ migrator เป็น owner ของ object ที่กู้คืน และ migration job กำหนดสิทธิ์ runtime รวมถึง revoke public execute ซ้ำ
 
-ตรวจ migration history, จำนวนแถว, ยอดสต๊อก/ต้นทุน และสิทธิ์ทุก role ก่อน cutover เมื่อแอปต้นทางหยุดและผู้ดูแลอนุมัติแล้ว จึงเปิด recovery Farm/POS ด้วย rec up -d --wait farm-app pos-app และตรวจ HTTPS/login หากใช้ recovery ต่อเป็นฐานหลัก ให้ปรับ Task Scheduler และคำสั่ง deploy ให้ใช้ project ใหม่นี้โดยสม่ำเสมอ เก็บ volume เดิมและ archive จนกว่าจะยืนยันการกู้คืนและกระทบยอดครบ
+ตรวจ migration history, จำนวนแถว, ยอดสต๊อก/ต้นทุน และสิทธิ์ทุก role ก่อน cutover เมื่อแอปต้นทางหยุดและผู้ดูแลอนุมัติแล้ว จึงเปิด recovery Farm/POS ด้วย rec up -d --no-build --pull never --wait farm-app pos-app และตรวจ HTTPS/login หากใช้ recovery ต่อเป็นฐานหลัก ให้ปรับ Task Scheduler และคำสั่ง deploy ให้ใช้ project ใหม่นี้โดยสม่ำเสมอ เก็บ volume เดิมและ archive จนกว่าจะยืนยันการกู้คืนและกระทบยอดครบ
 
 [PostgreSQL 17 pg_restore](https://www.postgresql.org/docs/17/app-pgrestore.html)
 
@@ -641,11 +700,11 @@ docker stats --no-stream
 df -h
 ~~~
 
-ตรวจผลผ่าน DSM Container Manager ได้ด้วย หลีกเลี่ยงส่ง log ที่อาจมีข้อมูลจริงหรือเปิด docker inspect แบบเต็มของ container ที่มี secret ให้บุคคลอื่น
+ตรวจผลผ่าน Portainer ใน Stacks, Containers, Logs และ Images ได้ด้วย หลีกเลี่ยงส่ง log ที่อาจมีข้อมูลจริงหรือเปิด docker inspect แบบเต็มของ container ที่มี secret ให้บุคคลอื่น
 
 | อาการ | แนวทางตรวจ |
 |---|---|
-| Build ไม่ผ่าน | ตรวจ architecture, BuildKit, พื้นที่, registry, dependency lockfile; แก้บน release checkout แล้วทดสอบใหม่ |
+| Build/load ไม่ผ่าน | บน Mac ตรวจ Buildx, AMD64, พื้นที่และ dependency; บน Mini PC ตรวจ SHA256, release SHA และพื้นที่ก่อน load ซ้ำ |
 | migrate Exited 1 | ตรวจ log และ DB role/URL, migration history; ห้าม reset ฐานจริงหรือแก้ migration ที่ apply แล้วโดยไม่วางแผน |
 | App ไม่ healthy | ตรวจ log, auth URL/secret และการเชื่อม PostgreSQL ตรวจว่า migration เสร็จก่อน |
 | Cloudflare 502 | ตรวจ tunnel/container network, service name และ port 3000, health ของแอป |
@@ -655,24 +714,25 @@ df -h
 
 ### บันทึกก่อนเปิดใช้งานจริง
 
-- Release SHA / image IDs / จำนวน migrations และผล health checks
+- Release SHA / archive SHA256 / image IDs / จำนวน migrations และผล health checks
 - Domain จริง / Cloudflare Access policy / ผู้ดูแลบัญชีและสิทธิ์
 - ผลทดสอบ workflow กับ iPhone จริงและ Discord หากใช้งาน
 - ชื่อ archive ที่ตรวจแล้ว / เวลาสำรอง / ผล restore / RPO และ RTO ที่ยอมรับได้
 
-**หมายเหตุการดำเนินงาน:** คู่มือนี้อ้างอิงโค้ดและผลทดสอบในเครื่องพัฒนา ไม่มีการติดตั้งหรือเปลี่ยนค่า server จริงในการจัดทำคู่มือ ผู้ดูแลต้องตรวจค่าเครื่องจริงและตัดสินใจเปิดใช้ระบบ
+**หมายเหตุการดำเนินงาน:** ตรวจ image-only Compose ของ production และ recovery บน Mac แล้ว การสร้าง archive ครบชุดและ deploy ผ่าน Portainer บน Mini PC จริงยังต้องทดสอบในวัน release
 
 <!-- pagebreak -->
 
 ## เอกสารอ้างอิงและไฟล์ในโครงการ
 
-คู่มือนี้เขียนตามโค้ดจริงของ Kindle Clover snapshot 0e0f17a และตรวจเทียบเอกสารผลิตภัณฑ์ ณ วันที่ 23 ธันวาคม 2569 ใช้ลิงก์ต่อไปนี้เมื่อต้องตรวจรายละเอียดรุ่นหรือหน้าจอที่เปลี่ยนแปลง
+คู่มือนี้อ้างอิงฟีเจอร์และผลทดสอบของ Kindle Clover snapshot 0e0f17a พร้อมสคริปต์ prepare-release.sh ฉบับปรับปรุง และตรวจเทียบเอกสารผลิตภัณฑ์ ณ วันที่ 23 ธันวาคม 2569 ใช้ลิงก์ต่อไปนี้เมื่อต้องตรวจรายละเอียดรุ่นหรือหน้าจอที่เปลี่ยนแปลง
 
 ### ภายใน Repository
 
 - [README — Development และ Auth](../README.md)
 - [Docker deployment และ backup/restore](../docker/README.md)
 - [compose.deploy.yaml](../compose.deploy.yaml)
+- [docker/prepare-release.sh](../docker/prepare-release.sh) — สร้างชุด release บน Mac
 - [.env.deploy.example](../.env.deploy.example)
 - [chapter.md — ผลทดสอบและข้อจำกัด](../chapter.md)
 - [คู่มือการใช้งาน Farm และ POS (PDF)](Kindle-Clover-User-Manual-TH.pdf)
@@ -682,6 +742,7 @@ df -h
 - [Docker: Use Compose in production](https://docs.docker.com/compose/how-tos/production/)
 - [Docker: Compose networking](https://docs.docker.com/compose/how-tos/networking/) · [config](https://docs.docker.com/reference/cli/docker/compose/config/) · [up](https://docs.docker.com/reference/cli/docker/compose/up/)
 - [Docker: Environment variables precedence](https://docs.docker.com/compose/how-tos/environment-variables/envvars-precedence/)
+- [Portainer: Add a new stack](https://docs.portainer.io/user/docker/stacks/add) · [Inspect or edit a stack](https://docs.portainer.io/user/docker/stacks/edit)
 - [Docker: Buildx build](https://docs.docker.com/reference/cli/docker/buildx/build/) · [Image save](https://docs.docker.com/reference/cli/docker/image/save/) · [Image load](https://docs.docker.com/reference/cli/docker/image/load/)
 - [Next.js: Production checklist](https://nextjs.org/docs/app/guides/production-checklist)
 - [Prisma ORM v7: Deploy database changes](https://www.prisma.io/docs/orm/v7/prisma-client/deployment/deploy-database-changes-with-prisma-migrate) · [migrate deploy](https://www.prisma.io/docs/cli/v7/migrate/deploy)
