@@ -12,7 +12,7 @@
 |---|---|---|---|
 | A | Mac / เครื่องพัฒนา | ตรวจโค้ดและทดสอบ release ที่เลือก | 2–3 |
 | B | Mac | เข้าใจระบบและ Build Release Bundle สำหรับ AMD64 | 4–5 |
-| C | Mini PC | เตรียม runtime, รับและโหลด release, deploy ผ่าน Terminal หรือ Portainer | 6–11 |
+| C | Mini PC | รับไฟล์ release → เตรียม runtime → โหลด images → deploy | 6–11 |
 | D | Cloudflare | ตั้ง HTTPS hostnames และ Access | 12 |
 | E | Mini PC / iPhone | ตรวจบัญชี สิทธิ์ ธุรกรรม และเปิดใช้ | 13–14 |
 | F | หลังเปิดใช้ | Backup/restore ตรวจสุขภาพระบบ และอัปเกรด | 15–18 |
@@ -174,50 +174,54 @@ Bundle อยู่ที่ ~/Dev/kindle-releases/<full-commit-SHA>/ มีไ�
 
 ตัวสคริปต์จะไม่เขียนทับ release ที่สร้างเสร็จแล้ว เก็บ archive เดิมไว้สำหรับ rollback/recovery
 
-เมื่อสร้าง bundle สำเร็จแล้ว ให้ไปเตรียม Mini PC ตาม C1–C3 จากนั้นโอนและโหลดไฟล์ตาม C4
+เมื่อสร้าง bundle สำเร็จแล้ว ให้สร้างโฟลเดอร์และโอนไฟล์ไป Mini PC ตาม C1 ก่อน จากนั้นเตรียม network/backup ใน C2 สร้าง .env.deploy ใน C3 และโหลด image ใน C4
 
 [Buildx build](https://docs.docker.com/reference/cli/docker/buildx/build/) · [Image save](https://docs.docker.com/reference/cli/docker/image/save/)
 
 <!-- pagebreak -->
 
-## C1. เตรียม Mini PC สำหรับรับ Release
+## C1. สร้างโฟลเดอร์และโอนไฟล์ Release
 
-ทำงานผ่าน SSH/Terminal ด้วยบัญชีที่ได้รับอนุญาตให้ใช้ Docker เครื่อง Mini PC ต้องมี Docker Engine, Compose v2 และ Portainer ที่เชื่อมต่อ Docker Standalone engine เดียวกัน (หากจะใช้ Portainer)
+ทำขั้นนี้ก่อน C2–C6 โดยใช้ bundle ที่สร้างสำเร็จบน Mac ใน B2
+
+### 1. บน Mini PC ตรวจ Docker และสร้างโฟลเดอร์
+
+เข้าสู่ SSH/Terminal ด้วยบัญชีที่ได้รับอนุญาตให้ใช้ Docker ตรวจว่าระบบเป็น x86_64/amd64 มี Compose v2 และพื้นที่เพียงพอ
 
 ~~~sh
 uname -m
 docker version
 docker compose version
-docker info --format '{{.Architecture}}'
 command -v openssl
 command -v sha256sum
 df -h
-free -h
-date
-~~~
-
-ผลที่ต้องการคือ x86_64 หรือ amd64 มีพื้นที่สำหรับ archive, image ที่โหลดแล้ว, database และ backup ตรวจเวลาเครื่องและสิทธิ์เข้าถึง Docker
-
-### เตรียมโฟลเดอร์บน Mini PC
-
-~~~sh
 mkdir -p /volume1/docker/KindleCloverApp
 mkdir -p /volume1/docker/kindle-releases
-cd /volume1/docker/KindleCloverApp
 ~~~
 
-โครงสร้างต่อไปนี้เป็นตัวอย่างหลัง deploy สำเร็จแล้ว ขั้น C1 สร้างเพียงสองโฟลเดอร์หลัก
+### 2. บน Mac โอนโฟลเดอร์ Release ทั้งชุด
+
+ใช้ DSM File Station, SFTP หรือ SCP โอนไป /volume1/docker/kindle-releases/ รวมไฟล์ซ่อน .env.deploy.example ด้วย
+
+~~~sh
+# บน Mac ใน root ของ release checkout
+release=$(git rev-parse HEAD)
+scp -r "$HOME/Dev/kindle-releases/$release" \
+  username@mini-pc.local:/volume1/docker/kindle-releases/
+~~~
+
+แทน username และ mini-pc.local ด้วยค่าจริง
+
+### 3. บน Mini PC ตรวจว่าได้รับไฟล์ครบ
 
 ~~~text
 /volume1/docker/
-  KindleCloverApp/
-    .env.deploy         # ไฟล์ที่สร้างใน C3
-    current-release     # ไฟล์ที่สร้างหลัง Deploy (C5/C6)
+  KindleCloverApp/       # โฟลเดอร์ config ที่เพิ่งสร้าง
   kindle-releases/
-    <full-commit-SHA>/
+    <full-commit-SHA>/   # โฟลเดอร์ที่โอนจาก Mac
       kindle-clover-amd64.tar
       compose.release.yaml
-      release-sha.txt   # ไฟล์ที่มาจาก Mac
+      release-sha.txt
       SHA256SUMS
       .env.deploy.example
       docker/
@@ -226,15 +230,13 @@ cd /volume1/docker/KindleCloverApp
         restore-test.sh
 ~~~
 
-โฟลเดอร์ release มาจาก Mac ใน B2 ส่วน KindleCloverApp ใช้เก็บ config สำหรับ runtime และไฟล์ current-release ซึ่งมีค่า SHA ของรุ่นที่กำลังใช้งาน การติดตั้งครั้งแรกจะสร้างไฟล์ current-release เมื่อ deploy สำเร็จตาม C5 หรือ C6
-
-เปิด Portainer แล้วเลือก environment ของ Mini PC ชนิด Docker Standalone ตรวจว่า Images, Containers และ Networks ตรงกับคำสั่ง Docker ใน Terminal ใช้ชื่อ stack kindle-clover-prod ทั้งสองวิธี เพื่อให้ใช้ volume เดิมเมื่ออัปเกรด
-
-[Portainer — Add a new stack](https://docs.portainer.io/user/docker/stacks/add)
+ตรวจไฟล์ใน File Station หรือใช้ ls -la ในโฟลเดอร์ SHA และ docker/ ภายใน ไฟล์ใน bundle มาจาก Mac ทั้งหมด เมื่อครบแล้วไป C2 จากนั้นสร้าง .env.deploy ใน C3 และสร้าง current-release หลัง deploy ผ่าน C5/C6
 
 <!-- pagebreak -->
 
 ## C2. เตรียม Runtime Network และพื้นที่ Backup
+
+เมื่อมีไฟล์ release ครบตาม C1 แล้ว ให้เตรียม network และ backup ก่อนสร้าง .env.deploy ใน C3
 
 โปรเจกต์ต้องเข้าถึง cloudflared เดิมผ่าน external Docker network ที่ใช้ร่วมกันเท่านั้น ให้ใช้เครือข่ายที่มีอยู่และเหมาะกับ Cloudflare Tunnel หรือสร้าง bridge network เฉพาะเมื่อจำเป็น
 
@@ -274,7 +276,7 @@ ls -ld /volumeUSB1/usbshare/kindle-backups
 
 ## C3. กำหนด Environment สำหรับ Runtime
 
-บน Mini PC สร้างไฟล์ .env.deploy ในโฟลเดอร์ config เพื่อใช้ทั้ง Terminal และ Portainer ตั้ง domain, network และ backup path จริงก่อนรัน
+หลัง C1 และ C2 เสร็จ บน Mini PC ใช้ชุดคำสั่งนี้สร้างไฟล์ /volume1/docker/KindleCloverApp/.env.deploy เพื่อใช้ทั้ง Terminal และ Portainer ตั้ง domain, network และ backup path จริงก่อนรัน
 
 ~~~sh
 (
@@ -329,22 +331,34 @@ chmod 600 .env.deploy
 )
 ~~~
 
-RELEASE_ROOT ต้องตรงกับตำแหน่ง bundle บน Mini PC ทั้งสองวิธี หากมี .env.deploy เดิม ให้เพิ่ม RELEASE_ROOT โดยคงรหัสผ่านเดิม ตั้ง HTTPS origin โดยไม่มี path และเก็บ secret อย่างจำกัดสิทธิ์
+RELEASE_ROOT ต้องตรงกับตำแหน่ง bundle บน Mini PC ทั้งสองวิธี หากมี .env.deploy เดิม ให้เพิ่ม RELEASE_ROOT โดยคงรหัสผ่านเดิม ตรวจไฟล์ด้วย ls -la /volume1/docker/KindleCloverApp แล้วไป C4
 
 <!-- pagebreak -->
 
-## C4. โอนและ Load Image บน Mini PC
+## C4. ตรวจไฟล์ให้ครบและ Load Image
 
-### จาก Mac ส่งไปยัง Mini PC
+ก่อนโหลด image ให้ตรวจผลจาก C1–C3 บน Mini PC
 
-หลังเตรียม Mini PC ตาม C1–C3 แล้ว ใช้ DSM File Station หรือ SFTP ผ่าน LAN โอนทั้งโฟลเดอร์ SHA ไปยัง /volume1/docker/kindle-releases/ รวมไฟล์ซ่อน .env.deploy.example ด้วย ตัวอย่างโอนด้วย SCP จาก Mac เมื่อ Mini PC เปิด SSH
+| รายการ | ขั้นที่ทำ |
+|---|---|
+| โฟลเดอร์และ Release Bundle จาก Mac | C1 |
+| Docker network ของ Cloudflare และพื้นที่ backup | C2 |
+| ไฟล์ /volume1/docker/KindleCloverApp/.env.deploy | C3 |
 
-~~~sh
-# บน Mac ที่ root ของ release checkout
-release=$(git rev-parse HEAD)
-# แทน username และ mini-pc.local ด้วยค่าจริง
-scp -r "$HOME/Dev/kindle-releases/$release" \
-  username@mini-pc.local:/volume1/docker/kindle-releases/
+เมื่อครบแล้ว โครงสร้างก่อน Deploy ครั้งแรกจะเป็นดังนี้
+
+~~~text
+/volume1/docker/
+  KindleCloverApp/
+    .env.deploy
+  kindle-releases/
+    <full-commit-SHA>/
+      kindle-clover-amd64.tar
+      compose.release.yaml
+      release-sha.txt
+      SHA256SUMS
+      .env.deploy.example
+      docker/                 # สคริปต์ 3 ไฟล์ตาม C1
 ~~~
 
 ### บน Mini PC ตรวจสอบและ load
@@ -356,6 +370,7 @@ cd /volume1/docker/KindleCloverApp
 release=FULL_COMMIT_SHA
 (
 set -e
+test -f .env.deploy
 cd "/volume1/docker/kindle-releases/$release"
 sha256sum -c SHA256SUMS
 test "$(cat release-sha.txt)" = "$release"
@@ -369,7 +384,7 @@ done
 
 คำสั่ง cat release-sha.txt ภายในชุดตรวจสอบจะอ่าน SHA จากไฟล์ใน bundle เพื่อเทียบกับชื่อโฟลเดอร์ หาก checksum, SHA หรือ architecture ไม่ผ่าน ให้หยุดก่อน deploy
 
-เมื่อโหลดครบแล้ว ให้เลือก deploy ตาม C5 (Terminal) หรือ C6 (Portainer)
+เมื่อโหลดครบแล้ว ให้เลือก deploy ตาม C5 (Terminal) หรือ C6 (Portainer) หลังเปิดใช้งานสำเร็จจึงสร้างไฟล์ current-release ใน KindleCloverApp
 
 [Docker Image load](https://docs.docker.com/reference/cli/docker/image/load/)
 
@@ -431,7 +446,7 @@ release=$(cat current-release)
 
 ## C6. Deploy ผ่าน Portainer (Docker Standalone)
 
-ใช้ขั้นตอนตรวจและ load ใน C4 ก่อนเริ่ม จากนั้นเลือกวิธี Portainer สำหรับสร้าง stack ครั้งแรก หากใช้ Terminal สร้าง stack แล้ว ให้เลือก stack เดิมใน Portainer เพื่อดู containers, logs และ health
+ใช้ขั้นตอนตรวจและ load ใน C4 ก่อนเริ่ม เปิด Portainer ที่เชื่อมกับ Docker Standalone engine เดียวกับ Terminal หากใช้ Terminal สร้าง stack แล้ว ให้เลือก stack เดิมใน Portainer เพื่อดู containers, logs และ health
 
 ### สร้าง Stack จาก Release ที่โอนมา
 
@@ -611,7 +626,7 @@ Restore test ใช้ฐาน tmpfs และ network แยกจาก produ
 
 ## F2. อัปเกรด Production รุ่นต่อไป
 
-บน Mac ตรวจ release ใหม่ตาม A1/A2 แล้วสร้าง bundle ตาม B2 และโอนไป Mini PC ให้พร้อม ตรวจ SHA256 และ load ตาม C4 ก่อนเปิด maintenance window image แต่ละรุ่นมี tag ตาม commit จึงเก็บรุ่นเก่าไว้ได้พร้อมกัน
+บน Mac ตรวจ release ใหม่ตาม A1/A2 แล้วสร้าง bundle ตาม B2 และโอนไป Mini PC ตาม C1 ตรวจ SHA256 และ load ตาม C4 ก่อนเปิด maintenance window image แต่ละรุ่นมี tag ตาม commit จึงเก็บรุ่นเก่าไว้ได้พร้อมกัน
 
 ### หยุดการเขียนและสำรองฐานเดิม
 
