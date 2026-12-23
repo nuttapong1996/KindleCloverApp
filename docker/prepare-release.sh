@@ -8,7 +8,7 @@ test -z "$(git status --porcelain)" || {
   exit 1
 }
 release=$(git rev-parse HEAD)
-release_root="$HOME/kindle-releases"
+release_root="$HOME/Dev/kindle-releases"
 out="$release_root/$release"
 mkdir -p "$release_root"
 test ! -e "$out" || {
