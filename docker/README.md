@@ -32,6 +32,8 @@ docker compose --env-file .env.deploy -f compose.deploy.yaml build migrate farm-
 docker compose --env-file .env.deploy -f compose.deploy.yaml up -d
 ```
 
+ตั้งแต่ migration `202612230001_farm_transfer` เป็นต้นไป POS อ่านเฉพาะ view ผลผลิตของรอบที่ปิดแล้วและใช้ฟังก์ชันล็อกรอบที่ได้รับสิทธิ์ EXECUTE จาก migration role ส่วน Farm อ่าน view รอบที่โอนสำเร็จเพื่อป้องกันการแก้ต้นทุนหลังโอน การเปิดใช้ฟังก์ชันนี้ต้องรัน migration และ grant-runtime ของ revision เดียวกันตามขั้นตอนปกติ
+
 Migration ทำงานเป็น container แบบ one-shot และกำหนดสิทธิ์ของ runtime roles หลัง migration สำเร็จ Farm และ POS เริ่มเมื่อ database healthy และ migration สำเร็จเท่านั้น ตรวจสถานะด้วย `docker compose --env-file .env.deploy -f compose.deploy.yaml ps -a`
 
 กำหนด Public Hostname ใน Cloudflare Tunnel ให้ชี้ไปที่ `http://farm-app:3000` และ `http://pos-app:3000` ตามลำดับ จำกัดผู้เข้าถึงด้วยนโยบายของ Tunnel และ Authentication ของแอป ทดสอบ HTTPS, Login และ Health Check ของทั้งคู่ก่อนให้ผู้ใช้จริงเข้าถึง
@@ -75,11 +77,24 @@ docker compose --env-file .env.deploy -f compose.deploy.yaml --profile restore r
 
 ทดสอบด้วย Docker Desktop บน Mac โดยใช้ Compose project ทดสอบแยก และ PostgreSQL 17 พร้อมข้อมูล fixture
 
-- Production images ของ migration, Farm และ POS build และ startup สำเร็จทั้ง `linux/arm64` และ `linux/amd64` (ผ่าน emulation สำหรับ CPU Intel)
-- Migration ทั้ง 4 รายการและ runtime role grants ผ่าน การแยก schema ของ Farm/POS และ backup read-only ตรวจจาก PostgreSQL จริง
-- Backup สร้างสำเร็จและ restore ผ่าน PostgreSQL tmpfs แยก เปรียบเทียบจำนวนแถวและ content digest ตรงกันทุก 24 ตารางรวม migration history เมื่อใช้ timezone UTC เดียวกัน
-- ทดสอบสองแอปหลัง HTTPS proxy local ด้วย Chrome เดสก์ท็อปและ viewport iPhone 13 ผ่าน flow หลัก Secure Cookie, PWA static cache และ offline fallback
-- ยังต้องตรวจสอบ Container Manager, external network, Cloudflare Tunnel, access policy, HTTPS domain จริง, พื้นที่ backup แยก และ iPhone จริงที่ Mini PC/Xpenology ก่อนเริ่มใช้งานจริง
+- Production images ของ migration, Farm และ POS build และ startup สำเร็จทั้ง linux/arm64 และ linux/amd64 (emulation บน Mac) โดย AMD64 ทดสอบฐานเปล่าด้วย PostgreSQL x86_64 จริงภายใน container
+- อัปเกรดชุด fixture เดิมจาก migration 4 รายการเป็น 7 รายการ สำรองและ restore ก่อนอัปเกรด ตรวจ digest ของ 23 ตารางธุรกิจเดิมตรงกันทั้งหมดหลังอัปเกรด; ติดตั้งฐานเปล่าทั้ง 7 migrations บน AMD64 ผ่าน
+- Runtime role grants ทดสอบจริง: Farm/POS แยก schema, โอนผลผลิตผ่าน view และฟังก์ชันที่จำกัดสิทธิ์, backup role อ่านได้ครบ 31 ตารางรวม migration history โดยไม่มีสิทธิ์เขียน
+- Backup ล่าสุด restore ใน PostgreSQL tmpfs แยกทั้ง ARM64 และ AMD64 เปรียบเทียบจำนวนแถวและ content digest ตรงกันทุก 31 ตารางเมื่อใช้ timezone UTC เดียวกัน
+- ตรวจสิทธิ์หลัง restore --no-privileges บนฐานทดสอบจริง และแก้ grant-runtime.sql ให้ revoke PUBLIC EXECUTE ซ้ำก่อน grant ฟังก์ชันล็อกรอบไปยัง kindle_pos
+- ทดสอบ Chrome ผ่าน HTTPS proxy local บน ARM64/AMD64: Owner/Member, transfer, bakery, packaging, checkout/void, CSV, Secure Cookie, PWA static cache, offline fallback และ viewport iPhone 13
+- Worker daily summary ทดสอบผ่าน mock delivery ใน runtime containers ทั้งสอง architecture รวมถึง concurrent claim; รอ webhook จริง
+
+### ขั้นตอนตรวจบน Mini PC/Xpenology ก่อนใช้งานจริง
+
+1. ตรวจว่า CPU เป็น x86_64 และ Docker Compose v2, BuildKit ใช้งานได้ ตรวจ RAM/พื้นที่ว่างและพื้นที่ backup แยกจาก volume ของ PostgreSQL
+2. ใช้ source revision ล่าสุดในไดเรกทอรีของเครื่องเป้าหมาย ตั้ง .env.deploy ด้วยรหัสผ่านและ Auth Secret ที่สร้างบนเครื่องจริง ตั้ง HTTPS origins, network ของ Cloudflare Tunnel และ BACKUP_DIR ให้ถูกต้อง เก็บค่าจริงไว้นอก Git
+3. ใช้คำสั่ง config --quiet, build และ up -d ตามหัวข้อ Build และเริ่มใช้งาน ตรวจ postgres healthy, migrate exited 0, farm-app/pos-app healthy และตรวจว่าไม่มีพอร์ต PostgreSQL ถูก publish
+4. ตั้ง Public Hostname ทั้งสองตัวบน Tunnel และจำกัดผู้เข้าถึงด้วย Cloudflare Access ตามความต้องการของผู้ดูแล ทดสอบ HTTPS, session แยก และ health checks ผ่าน domain จริง
+5. สร้างบัญชี Owner และ Member จริงด้วย CLI ทดสอบ flow ด้วยข้อมูลทดลองที่กำหนดบนเครื่องเป้าหมาย และทดสอบ Add to Home Screen จาก iPhone จริง
+6. สร้าง backup ด้วย role backup และ restore ในฐานทดสอบแยก ตรวจ migration และธุรกรรมสำคัญ ตั้ง DSM Task Scheduler และทดสอบ Discord webhook หากเปิดใช้งาน
+
+ผลปัจจุบันผ่านการตรวจในสภาพแวดล้อมทดสอบบน Mac แล้ว ยังรอการตรวจ Container Manager, external network, Cloudflare Tunnel, access policy, HTTPS domain จริง, พื้นที่ backup และ iPhone จริงบนเครื่องเป้าหมาย
 
 เปิด worker ด้วย profile notifications หลังตั้งค่า FARM_DISCORD_WEBHOOK_URL และ/หรือ POS_DISCORD_WEBHOOK_URL ในไฟล์ .env.deploy และ build migration image แล้ว
 
@@ -88,3 +103,10 @@ docker compose --env-file .env.deploy -f compose.deploy.yaml --profile notificat
 ```
 
 Worker ใช้ DB role ของแต่ละแอปแยกกันและมี network สำหรับ HTTPS ขาออกโดยไม่มีพอร์ตที่ publish
+
+
+### Discord สรุปประจำวัน
+
+ตั้ง DISCORD_DAILY_SUMMARY_TIME=08:00 ใน .env.deploy เพื่อส่งสรุปของวันก่อนหน้าตาม Asia/Bangkok บริการ worker จะใช้ webhook ที่ตั้งไว้ของแต่ละแอป หากเว้นค่าว่างจะยังส่งเฉพาะแจ้งเตือนงานและสต๊อกตามปกติ รัน migration 202612230003_daily_summary เพื่อเพิ่มตาราง farm.daily_summaries และ pos.daily_summaries ก่อนเปิด worker image รุ่นใหม่ ระเบียนรายงานมีวันที่ unique และสถานะการส่งสำหรับตรวจสอบภายหลัง
+
+ทดสอบการสร้างข้อความและการ claim พร้อมกันด้วยตัวส่งจำลองแล้ว การส่งไปยัง Discord จริงต้องมี webhook ของผู้ใช้และเปิด worker ในสภาพแวดล้อมที่ต้องการ

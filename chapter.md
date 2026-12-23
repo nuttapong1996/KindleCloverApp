@@ -1,6 +1,6 @@
 # Kindle Clover — บันทึกความคืบหน้าและส่งต่องาน
 
-อัปเดต 22 ธันวาคม 2026 (Asia/Bangkok)
+อัปเดต 23 ธันวาคม 2026 (Asia/Bangkok)
 
 เอกสารนี้ใช้สำหรับ AI หรือผู้พัฒนาที่มารับช่วงต่อ โดยมี [Kindle-Clover-MVP.md](Kindle-Clover-MVP.md) เป็นข้อกำหนดหลัก และ [README.md](README.md) เป็นคู่มือการพัฒนาและทดสอบ ตรวจสอบไฟล์และสถานะจริงก่อนเริ่มงานทุกครั้ง
 
@@ -20,9 +20,9 @@
 | วันที่ 1–2 | Foundation, DB, Auth, Docker, PWA, UI shell | ชนิดผัก สายพันธุ์ แปลง | หมวดหมู่ SKU ราคา | พัฒนาและทดสอบระดับโค้ดแล้ว |
 | วันที่ 3 | API และ validation | รอบปลูก | รับสินค้า คงเหลือ ต้นทุนเฉลี่ย | พัฒนาและทดสอบระดับโค้ดแล้ว |
 | วันที่ 4 | Validation และธุรกรรม | กิจกรรม ต้นทุน | ช่องทางขาย ตะกร้า Checkout | พัฒนาและทดสอบระดับโค้ดแล้ว |
-| วันที่ 5 | Audit และ durable notifications | เก็บเกี่ยว งานประจำวัน | ประวัติบิล ใบเสร็จ ยกเลิกบิล | พัฒนาและทดสอบระดับโค้ดแล้ว; รอ Discord worker |
-| วันที่ 6 | Dashboard, reports, worker | ผลผลิต ต้นทุน/kg | กำไร รายรับรายจ่าย แจ้งเตือน | งานถัดไป; มีสรุปต้นทุนต่อรอบเบื้องต้นแล้ว |
-| วันที่ 7 | Acceptance tests, backup/restore, deploy guide | ทดสอบ flow ครบ | ทดสอบ flow ครบ | มี infrastructure และ tests บางส่วนแล้ว |
+| วันที่ 5 | Audit และ durable notifications | เก็บเกี่ยว งานประจำวัน | ประวัติบิล ใบเสร็จ ยกเลิกบิล | พัฒนาและทดสอบระดับโค้ดแล้ว |
+| วันที่ 6 | Dashboard, reports, worker | ผลผลิต ต้นทุน/kg | กำไร รายรับรายจ่าย แจ้งเตือน | พัฒนาและทดสอบระดับโค้ดแล้ว |
+| วันที่ 7 | Acceptance tests, backup/restore, deploy guide | ทดสอบ flow ครบ | ทดสอบ flow ครบ | ผ่านการทดสอบในเครื่อง รออุปกรณ์และ deployment จริง |
 
 สถานะดังกล่าวอ้างอิงจากไฟล์ที่มีอยู่และผลทดสอบล่าสุด การมี schema ของตารางธุรกิจในฐานข้อมูลยังไม่ถือว่าโมดูลนั้นใช้งานได้ครบ
 
@@ -53,7 +53,7 @@
 - [x] กิจกรรมรดน้ำ ใส่ปุ๋ย A/B พร้อมหมายเหตุปริมาณ/หน่วย ค่า pH และ EC (mS/cm) รายรอบ
 - [x] ต้นทุนวัสดุ น้ำ ไฟ ขนส่ง แบบ Decimal รวมถึงค่าเตรียมแปลงก่อนเพาะ
 - [x] บันทึกผู้ทำรายการจาก Session, UUID request ID, retry payload เดิม และ conflict เมื่อข้อมูลเปลี่ยน
-- [x] หน้า `/activities`, `/costs` พร้อมประวัติและ API; รองรับบันทึกย้อนหลังถึงวันปิดรอบ ตรวจไม่ให้ปิดรอบขัดกับประวัติกิจกรรม/ต้นทุน
+- [x] หน้า `/activities`, `/costs` พร้อมประวัติและ API; รองรับบันทึกย้อนหลังถึงวันปิดรอบ (ต้นทุนถูกล็อกเมื่อโอนผลผลิตสำเร็จ) ตรวจไม่ให้ปิดรอบขัดกับประวัติกิจกรรม/ต้นทุน
 
 - [x] เก็บเกี่ยวหลายครั้ง น้ำหนักใช้ได้และเสียหาย ตรวจสถานะ/ลำดับวัน ล็อกรอบและป้องกัน request ID ซ้ำ
 - [x] สรุปต้นทุนสะสมและต้นทุนต่อกิโลกรัมตามรอบ คืน NULL เมื่อไม่มีผลผลิตใช้ได้ แสดงค่าชั่วคราวเมื่อรอบยังเปิด
@@ -83,6 +83,33 @@
 - [x] ทดสอบคืน 5 ชิ้น/35 บาท, คืนสต๊อกหลังรับเข้าเพิ่มเติม, rollback, retry และค้นหาบิลข้ามวันตามเวลาไทย
 - [x] หน้า `/sales` และ POST `/api/sales/[id]/void` พร้อม GET history ที่ `/api/sales`
 
+### 3.4 Farm → POS
+
+- [x] Farm → POS explicit transfer จากรอบปิด พร้อมต้นทุนสุดท้าย ตรวจยอดโอนคงเหลือ transfer ID แบบ unique และสถานะ PENDING/COMPLETED/FAILED ไม่เพิ่มต้นทุนภายนอกซ้ำ
+- [x] หน้า POS `/inventory/transfers` และ protected GET/POST API; เลือก SKU หน่วย KG, ตรวจต้นทุนที่แสดง, บันทึกใบรับและ movement ใน transaction เดียว, กู้คำขอ PENDING จากประวัติ
+- [x] ต้นทุนรอบปลูกถูกล็อกเมื่อมี transfer สำเร็จครั้งแรก ป้องกันการบันทึกย้อนหลังที่ทำให้ต้นทุน POS เปลี่ยน; Farm ยังเก็บประวัติต้นทุนเดิม
+- [x] Migration `202612230001_farm_transfer` เพิ่มตาราง POS และ read-only views ข้าม domain พร้อมฟังก์ชันล็อกรอบที่จำกัดสิทธิ์; ใช้ใน development และฐานทดสอบแยกแล้ว
+- [x] ทดสอบ Chrome viewport iPhone 13 ผ่าน production standalone ในฐานทดสอบแยก: ต้นทุน 75 บาท ผลผลิต 5 kg โอน 2 kg ได้ใบรับ 30 บาท คงเหลือโอนได้ 3 kg; ตรวจประวัติและยอดสต๊อก พร้อม anonymous API 401, cross-origin POST 403
+
+### 3.5 Bakery recipe & costing
+
+- [x] สูตรเบเกอรี่และแปลงหน่วยแบบเก็บประวัติ เปิด/ปิดสูตร สร้างรุ่นใหม่เมื่อแก้สูตร รองรับ SKU วัตถุดิบปิดขายและหน่วยฐาน KG/PIECE/BOX/PACK
+- [x] ประมาณต้นทุนวัตถุดิบต่อสูตรและต่อหน่วยจากคลัง แสดงราคาขายปัจจุบัน บันทึกรอบผลิตตามจำนวนครั้ง ผลผลิตมาตรฐาน ผลผลิตดี/เสียจริงและต้นทุนเพิ่ม 5 หมวด
+- [x] ตัดวัตถุดิบและรับสินค้าสำเร็จรูปแบบ atomic ด้วยต้นทุนเฉลี่ยจริง มูลค่ารวมเต็มความละเอียด ไม่เพิ่มรายการเงินสดซ้ำ; กรณีเสียทั้งหมดรับรู้ต้นทุนในรายงานกำไร
+- [x] สูตรบรรจุบังคับผลผลิตดีและเสียรวมตรงตามจำนวนมาตรฐาน พร้อมตัด SKU ต้นทาง ป้องกันการบันทึกสต๊อกซ้ำ
+- [x] ล็อกสูตรและสต๊อกตามลำดับ ID, request ID/hash, rollback, snapshot รอบผลิต, low-stock outbox สำหรับ SKU เปิดขาย และประวัติ stock movement เชื่อมรายละเอียดรอบผลิต
+- [x] Migration `202612230002_bakery` และหน้า `/bakery`, `/bakery/production`, `/bakery/production/<id>` พร้อม protected API; ลง migration development และฐานทดสอบแยกแล้ว
+- [x] ทดสอบ Chrome production standalone viewport iPhone 13 ในฐานทดสอบแยก: สร้างสูตรจริง ผลิตคุกกี้ 8 ชิ้นดี 2 ชิ้นเสีย ต้นทุน 30 บาท บรรจุ 6 ชิ้นกับกล่อง 1 ใบ ได้ 1 กล่อง 24.50 บาท คงเหลือคุกกี้ 2 ชิ้นมูลค่า 7.50 บาท; 401/403 ผ่าน
+
+### 3.6 CSV และ Discord daily summary
+
+- [x] ปุ่มส่งออก CSV ในหน้ารายงาน Farm/POS ใช้ช่วงวันที่ที่แสดง มี UTF-8 BOM หัวตารางไทย decimal เต็มความละเอียดและป้องกันข้อความที่เป็นสูตรสเปรดชีต; protected GET API /api/reports/csv, no-store, ตรวจช่วงวันที่
+- [x] Farm export ผลผลิตและต้นทุนแต่ละรอบ ทุกช่วงเวลาหรือช่วงที่เลือก; POS export ยอดรวม แยกหมวดสินค้า ช่องทางขาย และหมวดรายรับรายจ่าย
+- [x] Worker สรุปวันก่อนหน้าตาม Asia/Bangkok กำหนดเวลา DISCORD_DAILY_SUMMARY_TIME (ตัวอย่าง 08:00) ส่งผ่าน webhook ของแต่ละแอปเมื่อเปิดใช้งาน
+- [x] Migration 202612230003_daily_summary เพิ่ม durable daily summary แยก schema มีวันที่ unique, content snapshot, conditional claim และ UNKNOWN หากผลส่งไม่ชัดเจน; ใช้ใน development และฐานทดสอบแล้ว
+- [x] ทดสอบการดาวน์โหลด CSV ผ่าน Chrome production standalone บน viewport iPhone 13 ทั้งสองแอป ตรวจ UTF-8 BOM, ช่วงวันที่, ข้อมูลจริงจาก fixture, การป้องกันสูตร, 401, 400 และ Cache-Control
+- [x] ทดสอบ mock Discord ข้อมูลวันก่อนหน้า, เวลาไทยข้ามปี/วันที่ 29 ก.พ., การกู้คำขอ PENDING, stale claim และ worker สองตัวบน PostgreSQL จริงส่งสรุปเดียวกันครั้งเดียว; ยังรอ webhook จริงของผู้ใช้
+
 ## 4. งานกำลังดำเนินการ
 
 Roadmap วันที่ 6 เสร็จระดับโค้ดและการทดสอบแล้ว PostgreSQL 17 ผ่าน Docker Compose ใน development และฐานทดสอบแยก `kindle_clover_test` ใช้งานได้จริง
@@ -106,7 +133,7 @@ Roadmap วันที่ 6 เสร็จระดับโค้ดและ
 - [x] UNKNOWN สำหรับผลส่งไม่ชัดเจนหรือ claim ค้าง และไม่ส่งซ้ำอัตโนมัติ
 - [x] ทดสอบ worker สองตัวแข่งขันบน PostgreSQL จริง และทดสอบผลส่ง UNKNOWN ด้วย mock
 - [x] คำสั่ง `npm run worker` และ production Compose profile notifications
-- [ ] ทดสอบส่งเข้า Discord จริงเมื่อมี webhook ของผู้ใช้ และเพิ่มสรุปประจำวันหากต้องการหลัง MVP
+- [ ] ทดสอบส่งเข้า Discord จริงเมื่อมี webhook ของผู้ใช้
 
 ## 5. งานที่ต้องทำต่อจากชุดปัจจุบัน
 
@@ -116,8 +143,12 @@ Roadmap วันที่ 6 เสร็จระดับโค้ดและ
 - [x] ทดสอบ POS flow ผ่านฟอร์มจริงใน Chrome ที่ viewport iPhone 13: รับ 20 ชิ้นมูลค่า 140 บาท ขายสุทธิ 70 บาท COGS 35 ค่าธรรมเนียม 7 คืนบิล ปรับของเสีย 2 ชิ้น คงเหลือ 18 มูลค่า 126 และรายจ่ายอื่น 10 บาท
 - [x] ทดสอบ migration ฐานเปล่าบน PostgreSQL 17 จริง และ concurrency tests รับเข้า/ขาย/void/worker ในฐานแยก
 - [x] ทดสอบล็อกอินและเปิดหน้า dashboard/report/finance/adjustment ผ่าน HTTP จริงด้วยบัญชีทดสอบชั่วคราว
-- [x] Docker production images build และ healthy ทั้ง linux/arm64 และ linux/amd64 (emulation บน Mac); migration 4 รายการและ role grants จริงแยก Farm/POS/Backup
-- [x] Backup ผ่าน role อ่านอย่างเดียว และ restore ใน PostgreSQL tmpfs แยก ตรวจจำนวนแถวและ content digest หลังตั้ง timezone UTC ตรงกันทุก 24 ตารางรวม migration history
+- [x] Docker production images build และ healthy ทั้ง linux/arm64 และ linux/amd64 (emulation บน Mac); migration ทั้ง 7 รายการและ role grants จริงแยก Farm/POS/Backup; อัปเกรดฐาน ARM64 เดิมจาก 4 เป็น 7 migrations และติดตั้งใหม่บน AMD64 (รวม PostgreSQL x86_64) ผ่าน
+- [x] Backup ผ่าน role อ่านอย่างเดียว และ restore ใน PostgreSQL tmpfs แยก ตรวจจำนวนแถวและ content digest หลังตั้ง timezone UTC ตรงกันทุก 31 ตารางรวม migration history; ผ่าน restore ทั้ง ARM64 และข้ามสถาปัตยกรรม ARM64 → AMD64
+- [x] ตรวจข้อมูลเดิมก่อนและหลัง upgrade ด้วย digest ตรงกันครบ 23 ตารางธุรกิจเดิม
+- [x] ทดสอบโอน Farm → POS 2 kg / 30 บาท ตัดต้นทุนและป้องกันโอนซ้ำ จัดการต้นทุน Farm หลังโอน ผลิตคุกกี้ 8 ชิ้น / 20 บาท บรรจุกล่อง 17 บาท ขาย/void, CSV ทั้งสองแอป และ PWA ผ่าน HTTPS local บน ARM64 และ AMD64 ด้วย Owner/Member และ runtime roles จริง
+- [x] Worker สรุปรายวันผ่าน mock ใน production container ทั้ง ARM64/AMD64 ใช้ runtime roles แยก ทดสอบสอง worker ส่งได้ครั้งเดียว ไม่มีการส่ง Discord จริง
+- [x] ปรับ grant-runtime ให้ revoke PUBLIC EXECUTE ของฟังก์ชันข้าม schema หลัง pg_restore --no-privileges; ทดสอบกำหนดสิทธิ์บนฐาน restore จริงและยืนยัน role backup อ่านได้ทั้ง 31 ตาราง ไม่มีสิทธิ์เขียน/ล็อกรอบ
 - [x] Login/API สองบัญชี Owner/Member เห็นข้อมูลเดียวกัน แต่ session แยกแอป, anonymous API 401, cross-origin write 403
 - [x] Chrome เดสก์ท็อปและ viewport iPhone 13 ผ่าน HTTPS proxy local: secure HttpOnly session cookie, service worker, manifest standalone, cache เฉพาะ static, offline fallback และหน้าไม่ล้น viewport
 - [x] ตรวจ dependency และ UI: npm audit 0 vulnerabilities, Next/React/TypeScript/Tailwind/Lucide/Zod/Prisma/Auth.js ใช้งานจริง; UI ใช้ shared components ที่เขียนเอง ยังไม่มี shadcn/ui
@@ -126,9 +157,7 @@ Roadmap วันที่ 6 เสร็จระดับโค้ดและ
 
 ### หลัง flow หลักของทั้งสองแอปผ่าน
 
-- [ ] Farm → POS explicit transfer จากรอบปิด พร้อมต้นทุนสุดท้าย ตรวจยอดโอนคงเหลือ transfer ID แบบ unique และสถานะ PENDING/COMPLETED/FAILED ไม่เพิ่มต้นทุนภายนอกซ้ำ
-- [ ] Bakery recipe, costing, production batches และการแปลงหน่วย/บรรจุกล่องพร้อมตัด stock ต้นทาง
-- [ ] CSV export, Discord daily summary, รายงานหรือรูปแบบใบเสร็จเพิ่มเติมตามลำดับความสำคัญของผู้ใช้
+- [ ] รายงานหรือรูปแบบใบเสร็จเพิ่มเติมตามลำดับความสำคัญของผู้ใช้
 
 ## 6. จุดเริ่มอ่านโค้ดสำหรับ AI ตัวถัดไป
 
@@ -147,6 +176,10 @@ Roadmap วันที่ 6 เสร็จระดับโค้ดและ
 | `packages/database/src/pos/finances.ts` | รายรับรายจ่ายและรายงานวัน/เดือน |
 | `packages/database/src/notifications/worker.ts` | Conditional claim, Discord sender และการตรวจสถานะล่าสุด |
 | `packages/database/src/pos/inventory.ts` | ตัวอย่าง transaction, request hash, retry และ snapshots |
+| `packages/database/src/pos/transfers.ts` | โอนผลผลิตจากรอบปิด ต้นทุนจริง ล็อกรอบและ request ID; สร้างใบรับสินค้า |
+| `packages/database/src/pos/bakery.ts` | สูตร รอบผลิต/บรรจุ ตัดวัตถุดิบ รับผลผลิต และต้นทุนจริง |
+| `packages/database/tests/bakery.test.ts` | ทดสอบต้นทุน ผลผลิตเสียทั้งหมด บรรจุ rollback และ concurrency |
+| `packages/database/tests/transfers.test.ts` | ทดสอบสถานะ โอนซ้ำ ต้นทุนคงเหลือ และการแข่งขันใน PostgreSQL จริง |
 | `packages/shared/src/catalog.ts` | authenticatedJson และ catalogHandlers ตรวจ session/origin และ error response |
 | `packages/shared/src/dates.ts` | การคำนวณวันและแสดงผลตามประเทศไทย |
 | `packages/validation/src/` | Zod schemas และ decimal strings |
@@ -165,7 +198,7 @@ Roadmap วันที่ 6 เสร็จระดับโค้ดและ
 
 ### ข้อควรระวังด้านข้อมูลและธุรกรรม
 
-- Migration ปัจจุบันเพิ่ม `202612220004_stock_adjustment` จากสาม migration เดิม ให้เพิ่ม migration ใหม่เมื่อเปลี่ยน schema และปรับ tests/เอกสารที่เกี่ยวข้อง
+- Migration ล่าสุดคือ `202612230003_daily_summary` (รวม 7 migrations) ให้เพิ่ม migration ใหม่เมื่อเปลี่ยน schema และปรับ tests/เอกสารที่เกี่ยวข้อง
 - Migration มี trigger สำหรับประวัติการขายและสต๊อก ตรวจข้อจำกัดก่อนออกแบบ checkout/void โดยเฉพาะ sales ที่ยอมให้เปลี่ยนสถานะตามกติกาเท่านั้น ต้องสร้างยอดบิลสุดท้ายให้ถูกต้องใน transaction
 - `lockStockBalances` ล็อกยอดและสินค้าเรียงตาม ID และรองรับข้อมูลเดิมที่ยังไม่มี balance เมื่อไม่มีประวัติ หลีกเลี่ยงการสลับลำดับ lock กับ inventory/catalog
 - ราคาต่อหน่วย decimal(16,6), จำนวน decimal(12,3), มูลค่าและ COGS decimal(24,6), ต้นทุนเฉลี่ย decimal(24,12), เงินในบิล decimal(12,2) ใช้ `StockDecimal` และ ROUND_HALF_UP ตามกติกาที่มีอยู่
@@ -175,16 +208,20 @@ Roadmap วันที่ 6 เสร็จระดับโค้ดและ
 
 ## 7. ผลการทดสอบล่าสุดและข้อจำกัด
 
-ผลจากรอบ Roadmap วันที่ 7 (ทดสอบ UI, Docker production และ backup/restore จริงในเครื่องพัฒนา)
+ผลล่าสุดวันที่ 23 ธันวาคม 2026 หลังทดสอบ Docker production และ backup/restore ของทั้ง 7 migrations
 
 | คำสั่ง/การตรวจสอบ | ผลล่าสุด |
 |---|---|
 | `npm run typecheck` | ผ่านทั้งสองแอปและ packages |
 | `npm run lint` | ผ่าน |
-| `npm test` | ผ่าน 59 tests, ข้าม 0 tests เมื่อกำหนด TEST_DATABASE_URL |
+| `npm test` | ผ่าน 69 tests, ข้าม 0 tests เมื่อกำหนด TEST_DATABASE_URL |
 | `DOCKER_BUILD=1 NEXT_TELEMETRY_DISABLED=1 npm run build` | production standalone build ทั้งสองแอปผ่าน |
-| PostgreSQL จริงพร้อมกัน | ผ่านใบรับสินค้า checkout void และ worker ในฐานทดสอบแยก |
-| Docker production และ browser | ทั้ง ARM64/AMD64 healthy; Chrome ผ่าน workflow และ PWA HTTPS local; backup/restore ตรง 24 ตาราง; ยังรอ iPhone จริงและ Cloudflare Tunnel |
+| PostgreSQL จริงพร้อมกัน | ผ่านใบรับสินค้า checkout void, worker, transfer และการแข่งขันระหว่างโอนกับบันทึกต้นทุน, การผลิตพร้อมกันและใช้วัตถุดิบร่วมกัน, daily summary conditional claim ในฐานทดสอบแยก |
+| Docker production และ browser | ARM64 upgrade จาก 4 → 7 migrations และ AMD64 fresh start healthy; Chrome HTTPS local ผ่าน Farm/POS/transfer/bakery/CSV/PWA ทั้งคู่; worker mock ผ่านจริง; backup/restore ตรง 31 ตาราง ทั้ง ARM64 และข้ามไป AMD64; รอตรวจเครื่องจริง |
+
+ไฟล์ backup fixture ล่าสุดอยู่ที่ /private/tmp/kindle-day7/backup/kindle-clover-20261223T073737Z-dgnhOl.dump (ข้อมูลจำลองเท่านั้น) SHA-256 f639c2b78f0f53115ff76ad2ce9d7917f5bb201899a21875c9d8b00c6482d943 ชุดทดสอบ Docker kindle-clover-day7 และ kindle-clover-validation-amd64 หยุดแล้ว เก็บ volume และ archive ไว้สำหรับการตรวจสอบ ส่วน development แยกจากชุดทดสอบ
+
+งานถัดไปคือตรวจ Docker/Compose/พื้นที่จัดเก็บบน Mini PC/Xpenology จริง ตั้งค่า HTTPS domain และ Cloudflare Tunnel ตามคู่มือ เปิดใช้งานด้วยค่าจริงของผู้ดูแล ตรวจ iPhone จริงและ webhook จริง ก่อนใช้งานจริง
 
 ข้อจำกัดของสภาพแวดล้อมรอบก่อน
 
